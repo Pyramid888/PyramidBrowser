@@ -34,18 +34,19 @@ jobs:
       - name: Restore stable Android OAuth signing key
         uses: actions/cache@v4
         with:
-          path: ~/.android/debug.keystore
+          path: ~/.config/.android/debug.keystore
           key: pyramidbrowser-debug-signing-com-pyramid-browser-v1
 
       - name: Create Android OAuth signing key if missing
         shell: bash
         run: |
+          export ANDROID_USER_HOME="$HOME/.config/.android"
           mkdir -p "$HOME/.android"
-          if [ ! -f "$HOME/.android/debug.keystore" ]; then
+          if [ ! -f "$HOME/.config/.android/debug.keystore" ]; then
             keytool -genkeypair -v \
-              -keystore "$HOME/.android/debug.keystore" \
+              -keystore "$HOME/.config/.android/debug.keystore" \
               -storepass android \
-              -alias androiddebugkey \
+              -alias AndroidDebugKey \
               -keypass android \
               -dname "CN=PyramidBrowser Debug,O=PyramidBrowser,C=FR" \
               -keyalg RSA -keysize 2048 -validity 10000 -noprompt
@@ -100,11 +101,12 @@ jobs:
       - name: Export release signing SHA-1 for Google OAuth
         shell: bash
         run: |
+          export ANDROID_USER_HOME="$HOME/.config/.android"
           chmod +x android/gradlew
           SIGNING_REPORT="$(cd android && ./gradlew :app:signingReport --no-daemon --console=plain)"
           printf '%s\n' "$SIGNING_REPORT"
           RELEASE_SHA1="$(printf '%s\n' "$SIGNING_REPORT" | awk '/Variant: release/ { release=1; next } release && /SHA1:/ { sub(/^.*SHA1:[[:space:]]*/, ""); gsub(/\r/, ""); print; exit }')"
-          KEYSTORE_SHA1="$(keytool -list -v -keystore "$HOME/.android/debug.keystore" -alias androiddebugkey -storepass android 2>/dev/null | awk '/SHA1:/ { sub(/^.*SHA1:[[:space:]]*/, ""); gsub(/\r/, ""); print; exit }')"
+          KEYSTORE_SHA1="$(keytool -list -v -keystore "$HOME/.config/.android/debug.keystore" -alias AndroidDebugKey -storepass android 2>/dev/null | awk '/SHA1:/ { sub(/^.*SHA1:[[:space:]]*/, ""); gsub(/\r/, ""); print; exit }')"
           if [ -z "$RELEASE_SHA1" ] || [ "$RELEASE_SHA1" != "$KEYSTORE_SHA1" ]; then
             echo "Could not verify the release APK SHA-1 against the persistent debug keystore."
             echo "Gradle release SHA-1: $RELEASE_SHA1"
