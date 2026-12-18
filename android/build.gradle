@@ -23,8 +23,8 @@ subprojects {
 }
 
 
-# Force every Android plugin module (not only the main app) to compile against SDK 36.
-# Several current Flutter plugins declare an older compileSdk in their own Gradle files.
+// Force every Android plugin module (not only the main app) to compile against SDK 36.
+// Several current Flutter plugins declare an older compileSdk in their own Gradle files.
 subprojects { subproject ->
     subproject.afterEvaluate {
         def androidExtension = subproject.extensions.findByName("android")
