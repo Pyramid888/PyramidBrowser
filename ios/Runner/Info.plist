@@ -92,7 +92,7 @@
 			<key>CFBundleTypeRole</key>
 			<string>Viewer</string>
 			<key>CFBundleURLName</key>
-			<string>com.pyramid.pyramid_browser.web</string>
+			<string>com.pyramid.browser.web</string>
 			<key>CFBundleURLSchemes</key>
 			<array>
 				<string>http</string>
@@ -103,7 +103,7 @@
 			<key>CFBundleTypeRole</key>
 			<string>Viewer</string>
 			<key>CFBundleURLName</key>
-			<string>com.pyramid.pyramid_browser.internal</string>
+			<string>com.pyramid.browser.internal</string>
 			<key>CFBundleURLSchemes</key>
 			<array>
 				<string>pyramid</string>

@@ -7,6 +7,15 @@ set(BINARY_NAME "pyramid_browser")
 
 cmake_policy(VERSION 3.14...3.25)
 
+# Les plugins Win32 utilisés par Flutter exigent les API Unicode.
+# La définition est placée avant add_subdirectory(flutter) pour être héritée par
+# tous les plugins natifs, pas uniquement par l'exécutable principal.
+add_compile_definitions(
+  UNICODE
+  _UNICODE
+  _SILENCE_EXPERIMENTAL_COROUTINE_DEPRECATION_WARNINGS
+)
+
 # Configurations supportées par Flutter.
 get_property(IS_MULTICONFIG GLOBAL PROPERTY GENERATOR_IS_MULTI_CONFIG)
 if(IS_MULTICONFIG)

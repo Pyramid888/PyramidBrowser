@@ -31,14 +31,47 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      - name: Restore stable Android OAuth signing key
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: pyramidbrowser-debug-signing-com-pyramid-browser-v1
+
+      - name: Create Android OAuth signing key if missing
+        shell: bash
+        run: |
+          mkdir -p "$HOME/.android"
+          if [ ! -f "$HOME/.android/debug.keystore" ]; then
+            keytool -genkeypair -v \
+              -keystore "$HOME/.android/debug.keystore" \
+              -storepass android \
+              -alias androiddebugkey \
+              -keypass android \
+              -dname "CN=PyramidBrowser Debug,O=PyramidBrowser,C=FR" \
+              -keyalg RSA -keysize 2048 -validity 10000 -noprompt
+          fi
+
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
         with:
           channel: stable
           cache: true
 
+      - name: Install Android SDK 36
+        run: sdkmanager --install "platforms;android-36"
+
       - name: Generate missing Flutter platform scaffolding
         run: flutter create --org com.pyramid --project-name pyramid_browser --platforms=android,ios,windows .
+
+      - name: Set up Python for application icons
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Apply supplied PyramidBrowser logo to native app icons
+        run: |
+          python -m pip install --disable-pip-version-check Pillow
+          python scripts/generate_platform_icons.py
 
       - name: Remove generated Kotlin Gradle files
         run: rm -f android/build.gradle.kts android/settings.gradle.kts android/app/build.gradle.kts
@@ -48,6 +81,43 @@ jobs:
 
       - name: Generate Drift database code
         run: dart run build_runner build
+
+      - name: Export release signing SHA-1 for Google OAuth
+        shell: bash
+        run: |
+          chmod +x android/gradlew
+          SIGNING_REPORT="$(cd android && ./gradlew :app:signingReport --no-daemon --console=plain)"
+          printf '%s\n' "$SIGNING_REPORT"
+          RELEASE_SHA1="$(printf '%s\n' "$SIGNING_REPORT" | awk '/Variant: release/ { release=1; next } release && /SHA1:/ { sub(/^.*SHA1:[[:space:]]*/, ""); gsub(/\r/, ""); print; exit }')"
+          KEYSTORE_SHA1="$(keytool -list -v -keystore "$HOME/.android/debug.keystore" -alias androiddebugkey -storepass android 2>/dev/null | awk '/SHA1:/ { sub(/^.*SHA1:[[:space:]]*/, ""); gsub(/\r/, ""); print; exit }')"
+          if [ -z "$RELEASE_SHA1" ] || [ "$RELEASE_SHA1" != "$KEYSTORE_SHA1" ]; then
+            echo "Could not verify the release APK SHA-1 against the persistent debug keystore."
+            echo "Gradle release SHA-1: $RELEASE_SHA1"
+            echo "Keystore SHA-1: $KEYSTORE_SHA1"
+            exit 1
+          fi
+          mkdir -p build/metadata
+          {
+            echo "Android package name: com.pyramid.browser"
+            echo "Release signing SHA-1: $RELEASE_SHA1"
+          } > build/metadata/google-oauth-sha1.txt
+          {
+            echo "## Google OAuth configuration"
+            echo ""
+            echo "- **Android package name:** `com.pyramid.browser`"
+            echo "- **Release signing SHA-1:** `$RELEASE_SHA1`"
+            echo ""
+            echo "The same cached debug certificate signs release APKs when no android/key.properties release keystore is configured."
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "COPY THIS SHA-1 INTO GOOGLE CLOUD: $RELEASE_SHA1"
+
+      - name: Upload Google OAuth SHA-1
+        uses: actions/upload-artifact@v4
+        with:
+          name: PyramidBrowser-Google-OAuth-SHA1
+          path: build/metadata/google-oauth-sha1.txt
+          if-no-files-found: error
+          retention-days: 90
 
       - name: Build release APKs
         run: flutter build apk --release --split-per-abi
@@ -77,12 +147,27 @@ jobs:
       - name: Generate missing Flutter platform scaffolding
         run: flutter create --org com.pyramid --project-name pyramid_browser --platforms=android,ios,windows .
 
+      - name: Set up Python for application icons
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Apply supplied PyramidBrowser logo to native app icons
+        run: |
+          python -m pip install --disable-pip-version-check Pillow
+          python scripts/generate_platform_icons.py
+
       - name: Remove generated Kotlin Gradle files
         run: rm -f android/build.gradle.kts android/settings.gradle.kts android/app/build.gradle.kts
 
       - name: Set iOS deployment target
         run: |
           sed -i '' -E 's/IPHONEOS_DEPLOYMENT_TARGET = [0-9.]+;/IPHONEOS_DEPLOYMENT_TARGET = 15.0;/g' ios/Runner.xcodeproj/project.pbxproj
+
+      - name: Set iOS bundle identifier
+        run: |
+          sed -i '' -E 's/PRODUCT_BUNDLE_IDENTIFIER = [^;]+;/PRODUCT_BUNDLE_IDENTIFIER = com.pyramid.browser;/g' ios/Runner.xcodeproj/project.pbxproj
+          grep -q 'PRODUCT_BUNDLE_IDENTIFIER = com.pyramid.browser;' ios/Runner.xcodeproj/project.pbxproj
 
       - name: Resolve dependencies
         run: flutter pub get
@@ -129,6 +214,16 @@ jobs:
 
       - name: Generate missing Flutter platform scaffolding
         run: flutter create --org com.pyramid --project-name pyramid_browser --platforms=android,ios,windows .
+
+      - name: Set up Python for application icons
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Apply supplied PyramidBrowser logo to native app icons
+        run: |
+          python -m pip install --disable-pip-version-check Pillow
+          python scripts/generate_platform_icons.py
 
       - name: Remove generated Kotlin Gradle files
         shell: pwsh

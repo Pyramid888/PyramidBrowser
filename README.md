@@ -13,10 +13,12 @@ Chaque workflow lance `flutter create .` (non destructif), `flutter pub get`, pu
 ## Compiler en local
 ```bash
 flutter create --org com.pyramid --project-name pyramid_browser --platforms=android,ios,windows .
-flutter pub get && dart run build_runner build --delete-conflicting-outputs
+python -m pip install Pillow
+python scripts/generate_platform_icons.py
+flutter pub get && dart run build_runner build
 flutter run
 ```
-Si `flutter create` génère des `*.gradle.kts` côté Android, supprimez-les (le projet utilise les `build.gradle` Groovy).
+Si `flutter create` génère des `*.gradle.kts` côté Android, supprimez-les (le projet utilise les `build.gradle` Groovy). L'identifiant Android/iOS est `com.pyramid.browser`.
 
 ## Fonctions
 | Domaine | Fonctions | Android | iOS | Windows |
