@@ -40,6 +40,13 @@ jobs:
       - name: Generate missing Flutter platform scaffolding
         run: flutter create --org com.pyramid --project-name pyramid_browser --platforms=android,ios,windows .
 
+      - name: Remove generated Kotlin Gradle files
+        shell: pwsh
+        run: Remove-Item -Force -ErrorAction SilentlyContinue android/build.gradle.kts, android/settings.gradle.kts, android/app/build.gradle.kts
+
+      - name: Remove generated Kotlin Gradle files
+        run: rm -f android/build.gradle.kts android/settings.gradle.kts android/app/build.gradle.kts
+
       - name: Resolve dependencies
         run: flutter pub get
 
