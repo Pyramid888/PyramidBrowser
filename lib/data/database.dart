@@ -6,7 +6,7 @@ import 'package:drift/native.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:sqlcipher_flutter_libs/sqlcipher_flutter_libs.dart';
-import 'package:sqlite3/open.dart';
+import 'package:sqlite3/open.dart' as sqlite3_open;
 import 'cipher.dart';
 
 part 'database.g.dart';
@@ -155,10 +155,10 @@ class AppDatabase extends _$AppDatabase {
       isolateSetup: () async {
         if (Platform.isAndroid) {
           await applyWorkaroundToOpenSqlCipherOnOldAndroidVersions();
-          open.overrideFor(OperatingSystem.android, openCipherOnAndroid);
+          sqlite3_open.open.overrideFor(OperatingSystem.android, openCipherOnAndroid);
         }
         if (Platform.isWindows) {
-          open.overrideFor(OperatingSystem.windows, () => DynamicLibrary.open('winsqlite3.dll'));
+          sqlite3_open.open.overrideFor(OperatingSystem.windows, () => DynamicLibrary.open('winsqlite3.dll'));
         }
       },
       setup: (rawDb) {
