@@ -69,7 +69,9 @@ jobs:
             echo "Android SDK manager was not found under $SDK_ROOT/cmdline-tools."
             exit 1
           fi
+          set +o pipefail
           yes | "$SDKMANAGER" --licenses >/dev/null
+          set -o pipefail
           "$SDKMANAGER" --install "platforms;android-36"
 
 
