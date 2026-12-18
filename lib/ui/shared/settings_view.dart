@@ -1,10 +1,11 @@
 import 'dart:convert';
 import 'package:crypto/crypto.dart';
-import 'package:flutter/material.dart' hide Text;
+import 'package:flutter/material.dart' hide Text, Actions;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import '../../core/constants.dart';
 import '../../core/utils.dart';
+import '../../core/theme.dart';
 import '../../services/i18n.dart';
 import '../../services/translator.dart';
 import 'actions.dart';
