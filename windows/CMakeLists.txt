@@ -26,8 +26,6 @@ set(CMAKE_SHARED_LINKER_FLAGS_PROFILE "${CMAKE_SHARED_LINKER_FLAGS_RELEASE}")
 set(CMAKE_C_FLAGS_PROFILE "${CMAKE_C_FLAGS_RELEASE}")
 set(CMAKE_CXX_FLAGS_PROFILE "${CMAKE_CXX_FLAGS_RELEASE}")
 
-set(CMAKE_CXX_FLAGS_PROFILE "${CMAKE_CXX_FLAGS_RELEASE}")
-
 # Réglages de compilation nécessaires au sous-projet Flutter.
 # Cette fonction doit exister avant add_subdirectory(flutter), car le CMake
 # généré par Flutter l'appelle pendant sa propre configuration.
