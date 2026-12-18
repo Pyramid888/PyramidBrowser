@@ -23,23 +23,28 @@ subprojects {
 }
 
 
-// Force Android application and library plugin modules to compile against SDK 36.
-// Register against plugin application instead of afterEvaluate: Gradle 9 can already
-// have evaluated a subproject by the time the root project configures its children.
+// Force every Android module to finalize its DSL with SDK 36.
+// Setting android.compileSdk as soon as the Android plugin is applied is too early:
+// a Flutter plugin such as file_picker can overwrite it later in its build.gradle.kts.
+// Android Components' finalizeDsl callback runs after that module's DSL is configured
+// and before variants/AAR metadata tasks are created.
 subprojects { subproject ->
-    def setAndroidCompileSdk = {
-        def androidExtension = subproject.extensions.findByName("android")
-        if (androidExtension != null) {
-            androidExtension.compileSdk = 36
+    def enforceCompileSdk36 = {
+        def androidComponents = subproject.extensions.findByName("androidComponents")
+        if (androidComponents == null) {
+            throw new GradleException("Android Components extension missing for ${subproject.path}")
+        }
+        androidComponents.finalizeDsl { androidDsl ->
+            androidDsl.compileSdk = 36
         }
     }
 
     subproject.plugins.withId("com.android.application") {
-        setAndroidCompileSdk()
+        enforceCompileSdk36()
     }
 
     subproject.plugins.withId("com.android.library") {
-        setAndroidCompileSdk()
+        enforceCompileSdk36()
     }
 }
 

@@ -21,6 +21,9 @@ jobs:
     name: Android APK
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    env:
+      # Gradle's debug signing config and the SHA-1 report must use the same persistent keystore.
+      ANDROID_USER_HOME: ${{ github.workspace }}/.android-user-home
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -34,17 +37,16 @@ jobs:
       - name: Restore stable Android OAuth signing key
         uses: actions/cache@v4
         with:
-          path: ~/.config/.android/debug.keystore
+          path: .android-user-home/debug.keystore
           key: pyramidbrowser-debug-signing-com-pyramid-browser-v1
 
       - name: Create Android OAuth signing key if missing
         shell: bash
         run: |
-          export ANDROID_USER_HOME="$HOME/.config/.android"
-          mkdir -p "$HOME/.config/.android"
-          if [ ! -f "$HOME/.config/.android/debug.keystore" ]; then
+          mkdir -p "$ANDROID_USER_HOME"
+          if [ ! -f "$ANDROID_USER_HOME/debug.keystore" ]; then
             keytool -genkeypair -v \
-              -keystore "$HOME/.config/.android/debug.keystore" \
+              -keystore "$ANDROID_USER_HOME/debug.keystore" \
               -storepass android \
               -alias AndroidDebugKey \
               -keypass android \
@@ -92,6 +94,11 @@ jobs:
       - name: Remove generated Kotlin Gradle files
         run: rm -f android/build.gradle.kts android/settings.gradle.kts android/app/build.gradle.kts
 
+      - name: Verify Android application ID
+        shell: bash
+        run: |
+          grep -Eq 'applicationId[[:space:]]*=[[:space:]]*"com\.pyramid\.browser"' android/app/build.gradle
+
       - name: Resolve dependencies
         run: flutter pub get
 
@@ -101,12 +108,11 @@ jobs:
       - name: Export release signing SHA-1 for Google OAuth
         shell: bash
         run: |
-          export ANDROID_USER_HOME="$HOME/.config/.android"
           chmod +x android/gradlew
           SIGNING_REPORT="$(cd android && ./gradlew :app:signingReport --no-daemon --console=plain)"
           printf '%s\n' "$SIGNING_REPORT"
           RELEASE_SHA1="$(printf '%s\n' "$SIGNING_REPORT" | awk '/Variant: release/ { release=1; next } release && /SHA1:/ { sub(/^.*SHA1:[[:space:]]*/, ""); gsub(/\r/, ""); print; exit }')"
-          KEYSTORE_SHA1="$(keytool -list -v -keystore "$HOME/.config/.android/debug.keystore" -alias AndroidDebugKey -storepass android 2>/dev/null | awk '/SHA1:/ { sub(/^.*SHA1:[[:space:]]*/, ""); gsub(/\r/, ""); print; exit }')"
+          KEYSTORE_SHA1="$(keytool -list -v -keystore "$ANDROID_USER_HOME/debug.keystore" -alias AndroidDebugKey -storepass android 2>/dev/null | awk '/SHA1:/ { sub(/^.*SHA1:[[:space:]]*/, ""); gsub(/\r/, ""); print; exit }')"
           if [ -z "$RELEASE_SHA1" ] || [ "$RELEASE_SHA1" != "$KEYSTORE_SHA1" ]; then
             echo "Could not verify the release APK SHA-1 against the persistent debug keystore."
             echo "Gradle release SHA-1: $RELEASE_SHA1"
@@ -119,12 +125,11 @@ jobs:
             echo "Release signing SHA-1: $RELEASE_SHA1"
           } > build/metadata/google-oauth-sha1.txt
           {
-            echo "## Google OAuth configuration"
-            echo ""
-            echo "- **Android package name:** `com.pyramid.browser`"
-            echo "- **Release signing SHA-1:** `$RELEASE_SHA1`"
-            echo ""
-            echo "The same cached debug certificate signs release APKs when no android/key.properties release keystore is configured."
+            printf '%s\n' '## Google OAuth configuration' ''
+            printf '%s\n' '- **Android package name:** `com.pyramid.browser`' ''
+            printf '%s\n' '- **Release signing SHA-1:**'
+            printf ' ```text\n%s\n```\n\n' "$RELEASE_SHA1"
+            printf '%s\n' 'This is the same persistent certificate used to sign the release APKs in this workflow.'
           } >> "$GITHUB_STEP_SUMMARY"
           echo "COPY THIS SHA-1 INTO GOOGLE CLOUD: $RELEASE_SHA1"
 
