@@ -10,7 +10,7 @@ from pathlib import Path
 from PIL import Image, ImageOps
 
 ROOT = Path(__file__).resolve().parents[1]
-SOURCE = ROOT / "assets" / "branding" / "pyramid_browser.webp"
+SOURCE = ROOT / "assets" / "branding" / "pyramid_browser.jpg"
 RESAMPLE = Image.Resampling.LANCZOS
 
 ANDROID_DENSITIES = {
@@ -106,6 +106,8 @@ def main() -> None:
         raise FileNotFoundError(f"Application logo not found: {SOURCE}")
 
     with Image.open(SOURCE) as opened:
+        # Always read the first frame if a future replacement is an animated image.
+        opened.seek(0)
         source = opened.convert("RGBA")
 
     results = [
