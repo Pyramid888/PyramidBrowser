@@ -155,10 +155,10 @@ class AppDatabase extends _$AppDatabase {
       isolateSetup: () async {
         if (Platform.isAndroid) {
           await applyWorkaroundToOpenSqlCipherOnOldAndroidVersions();
-          sqlite3_open.open.overrideFor(OperatingSystem.android, openCipherOnAndroid);
+          sqlite3_open.open.overrideFor(sqlite3_open.OperatingSystem.android, openCipherOnAndroid);
         }
         if (Platform.isWindows) {
-          sqlite3_open.open.overrideFor(OperatingSystem.windows, () => DynamicLibrary.open('winsqlite3.dll'));
+          sqlite3_open.open.overrideFor(sqlite3_open.OperatingSystem.windows, () => DynamicLibrary.open('winsqlite3.dll'));
         }
       },
       setup: (rawDb) {
