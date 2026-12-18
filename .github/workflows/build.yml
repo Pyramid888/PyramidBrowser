@@ -41,7 +41,7 @@ jobs:
         shell: bash
         run: |
           export ANDROID_USER_HOME="$HOME/.config/.android"
-          mkdir -p "$HOME/.android"
+          mkdir -p "$HOME/.config/.android"
           if [ ! -f "$HOME/.config/.android/debug.keystore" ]; then
             keytool -genkeypair -v \
               -keystore "$HOME/.config/.android/debug.keystore" \
