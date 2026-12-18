@@ -58,7 +58,20 @@ jobs:
           cache: true
 
       - name: Install Android SDK 36
-        run: sdkmanager --install "platforms;android-36"
+        shell: bash
+        run: |
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$SDKMANAGER" ]; then
+            SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -type f -name sdkmanager -perm -u+x -print -quit 2>/dev/null || true)"
+          fi
+          if [ ! -x "$SDKMANAGER" ]; then
+            echo "Android SDK manager was not found under $SDK_ROOT/cmdline-tools."
+            exit 1
+          fi
+          yes | "$SDKMANAGER" --licenses >/dev/null
+          "$SDKMANAGER" --install "platforms;android-36"
+
 
       - name: Generate missing Flutter platform scaffolding
         run: flutter create --org com.pyramid --project-name pyramid_browser --platforms=android,ios,windows .
