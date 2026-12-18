@@ -1,0 +1,131 @@
+import 'dart:ui' show PlatformDispatcher;
+import 'package:shared_preferences/shared_preferences.dart';
+import '../core/constants.dart';
+import '../data/cipher.dart';
+import '../data/database.dart';
+import '../data/extra_repositories.dart';
+import '../data/models.dart';
+import '../data/repositories.dart';
+import '../engine/browser_engine_controller.dart';
+import '../engine/engine_factory.dart';
+import '../services/adblock.dart';
+import '../services/downloads.dart';
+import '../services/i18n.dart';
+import '../services/page_tools.dart';
+import '../services/profiles.dart';
+import '../services/scripts.dart';
+import '../services/tts.dart';
+
+/// Conteneur de services d'un profil. Le moteur, les listes de blocage et la synthèse vocale survivent aux changements de profil.
+class AppServices {
+  final String profileId;
+  final SharedPreferences prefs;
+  final AppDatabase db;
+  final FieldCipher cipher;
+  final BookmarkRepository bookmarks;
+  final HistoryRepository history;
+  final DownloadRepository downloadRepo;
+  final StatsRepository stats;
+  final PasswordRepository passwords;
+  final AutofillRepository autofill;
+  final CollectionRepository collections;
+  final NoteRepository notes;
+  final WebAppRepository webApps;
+  final PermissionRepository permissions;
+  final AdblockEngine adblock;
+  final BrowserEngineController engine;
+  final DownloadsNotifier downloads;
+  final PageTools pageTools;
+  final TtsService tts;
+  final ProfileManager profiles;
+
+  AppServices._(this.profileId, this.prefs, this.db, this.cipher, this.bookmarks, this.history, this.downloadRepo, this.stats,
+      this.passwords, this.autofill, this.collections, this.notes, this.webApps, this.permissions, this.adblock, this.engine,
+      this.downloads, this.pageTools, this.tts, this.profiles);
+
+  static AppServices? _instance;
+  static AppServices get instance => _instance!;
+  static bool get ready => _instance != null;
+
+  String key(String k) => profileId == 'default' ? k : '${k}_$profileId';
+
+  /// Identifiant de conteneur transmis au moteur : isole aussi les cookies entre profils.
+  String? engineContainer(String? container) {
+    if (profileId == 'default') return container;
+    return container == null || container.isEmpty ? 'prof-$profileId' : 'prof-$profileId-$container';
+  }
+
+  static EngineConfig buildConfig(BrowserSettings s, AdblockEngine adblock) => EngineConfig(
+        httpsOnly: s.httpsOnly,
+        dohUri: dohById(s.doh).uri,
+        resistFingerprinting: s.antiFingerprint,
+        adblock: s.adblock,
+        rules: s.adblock ? adblock.rules : const AdblockRules(),
+        textScale: s.textScale,
+        cookiePolicy: s.i('cookiePolicy', 0),
+        remoteDebugging: s.b('remoteDebugging', false),
+        fingerprintScript: s.antiFingerprint ? PyramidScripts.fingerprint : '',
+        darkScript: PyramidScripts.dark(true),
+        findScript: PyramidScripts.find,
+        probeScript: PyramidScripts.probe,
+      );
+
+  static Future<AppServices> _build(String profile, BrowserEngineController engine, AdblockEngine adblock, SharedPreferences prefs,
+      TtsService tts) async {
+    final key = await KeyVault.masterKey();
+    final db = await AppDatabase.open(key, profile: profile);
+    final cipher = FieldCipher.create(key);
+    final downloadRepo = DownloadRepository(db);
+    final downloads = DownloadsNotifier(downloadRepo);
+    await downloads.load();
+    return AppServices._(
+      profile, prefs, db, cipher, BookmarkRepository(db, cipher), HistoryRepository(db, cipher), downloadRepo, StatsRepository(db),
+      PasswordRepository(db, cipher), AutofillRepository(db, cipher), CollectionRepository(db, cipher), NoteRepository(db, cipher),
+      WebAppRepository(db), PermissionRepository(db), adblock, engine, downloads, PageTools(engine, prefs), tts, ProfileManager(prefs),
+    );
+  }
+
+  static Future<void> bootstrap({void Function(String)? status}) async {
+    status?.call('Chargement des préférences…');
+    final prefs = await SharedPreferences.getInstance();
+    final profile = ProfileManager(prefs).active;
+    final skey = profile == 'default' ? 'settings' : 'settings_$profile';
+    final settings = BrowserSettings.decode(prefs.getString(skey));
+    await I18n.load(I18n.resolve(settings.str('uiLang', 'system'), _systemLang()));
+    status?.call('Ouverture de la base chiffrée…');
+    status?.call('Chargement des listes de blocage…');
+    final adblock = AdblockEngine();
+    await adblock.load();
+    final engine = createEngine();
+    final sub = engine.events.listen((e) {
+      if (e is EngineNotice) status?.call(e.message);
+    });
+    status?.call('Démarrage du moteur ${engine.name}…');
+    await engine.initialize(buildConfig(settings, adblock));
+    await sub.cancel();
+    final tts = TtsService();
+    _instance = await _build(profile, engine, adblock, prefs, tts);
+    await _applyStoredPermissions(_instance!);
+  }
+
+  /// Bascule vers un autre profil (autre base, autres réglages, autres cookies) sans redémarrer le moteur.
+  static Future<void> switchProfile(String profile) async {
+    final old = _instance!;
+    await ProfileManager(old.prefs).setActive(profile);
+    final next = await _build(profile, old.engine, old.adblock, old.prefs, old.tts);
+    _instance = next;
+    final s = BrowserSettings.decode(next.prefs.getString(next.key('settings')));
+    await I18n.load(I18n.resolve(s.str('uiLang', 'system'), _systemLang()));
+    await old.engine.applyConfig(buildConfig(s, old.adblock));
+    await _applyStoredPermissions(next);
+    await old.db.close();
+  }
+
+  static Future<void> _applyStoredPermissions(AppServices s) async {
+    for (final p in await s.permissions.all()) {
+      await s.engine.setSitePermission(p.host, p.type, p.value);
+    }
+  }
+}
+
+String _systemLang() => PlatformDispatcher.instance.locale.languageCode;

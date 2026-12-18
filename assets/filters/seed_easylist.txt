@@ -1,0 +1,42 @@
+! Title: PyramidBrowser - EasyList (jeu de départ embarqué)
+! Description: Règles publicitaires minimales chargées hors-ligne au premier lancement.
+! La liste EasyList complète est téléchargée puis mise en cache par le moteur de blocage.
+||doubleclick.net^
+||googlesyndication.com^
+||googleadservices.com^
+||adservice.google.com^
+||pagead2.googlesyndication.com^
+||ads.pubmatic.com^
+||adnxs.com^
+||criteo.com^
+||criteo.net^
+||taboola.com^
+||outbrain.com^
+||rubiconproject.com^
+||openx.net^
+||advertising.com^
+||adsrvr.org^
+||amazon-adsystem.com^
+||moatads.com^
+||smartadserver.com^
+||casalemedia.com^
+||media.net^
+||yieldmo.com^
+||teads.tv^
+||ads.yahoo.com^
+||popads.net^
+||propellerads.com^
+||adform.net^
+||adroll.com^
+||serving-sys.com^
+||2mdn.net^
+||ad.doubleclick.net^
+##.adsbygoogle
+##ins.adsbygoogle
+##.ad-banner
+##.ad-container
+##.advert
+##.advertisement
+##[id^="google_ads_iframe"]
+##[id^="div-gpt-ad"]
+##[class^="adbox"]

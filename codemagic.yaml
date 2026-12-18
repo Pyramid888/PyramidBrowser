@@ -1,0 +1,120 @@
+# Workflows Codemagic : APK Android, IPA iOS (signé ou non signé), EXE Windows.
+# Le dépôt ne contient que les fichiers modifiés par PyramidBrowser : chaque workflow commence par
+# `flutter create .` (non destructif) pour générer l'échafaudage Flutter standard, puis lance build_runner (Drift).
+
+definitions:
+  prepare_script: &prepare_unix
+    name: Préparer le projet Flutter
+    script: |
+      flutter create --org com.pyramid --project-name pyramid_browser --platforms=android,ios,windows .
+      rm -rf test
+      rm -f android/build.gradle.kts android/settings.gradle.kts android/app/build.gradle.kts
+      flutter pub get
+      dart run build_runner build --delete-conflicting-outputs
+
+workflows:
+  android-apk:
+    name: Android (APK)
+    instance_type: linux_x2
+    max_build_duration: 60
+    environment:
+      flutter: stable
+      java: 17
+      # Optionnel : ajoutez un keystore dans Codemagic > Code signing identities > Android
+      # puis décommentez :
+      # android_signing:
+      #   - pyramid_keystore
+    scripts:
+      - *prepare_unix
+      - name: Configurer la signature (si keystore fourni)
+        script: |
+          if [ -n "$CM_KEYSTORE_PATH" ]; then
+            cat > android/key.properties <<EOF
+          storePassword=$CM_KEYSTORE_PASSWORD
+          keyPassword=$CM_KEY_PASSWORD
+          keyAlias=$CM_KEY_ALIAS
+          storeFile=$CM_KEYSTORE_PATH
+          EOF
+          fi
+      - name: Compiler l'APK
+        script: flutter build apk --release --split-per-abi
+    artifacts:
+      - build/app/outputs/flutter-apk/*.apk
+
+  ios-ipa-unsigned:
+    name: iOS (IPA non signé, sideloading)
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+    environment:
+      flutter: stable
+      xcode: latest
+      cocoapods: default
+    scripts:
+      - *prepare_unix
+      - name: Installer les pods
+        script: |
+          cd ios
+          pod install
+      - name: Compiler sans signature
+        script: flutter build ios --release --no-codesign
+      - name: Créer l'IPA
+        script: |
+          mkdir -p build/ipa/Payload
+          cp -R build/ios/iphoneos/Runner.app build/ipa/Payload/
+          cd build/ipa
+          zip -qr PyramidBrowser-unsigned.ipa Payload
+    artifacts:
+      - build/ipa/PyramidBrowser-unsigned.ipa
+
+  ios-ipa-appstore:
+    name: iOS (IPA signé, App Store / TestFlight)
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+    integrations:
+      app_store_connect: pyramid_app_store_key   # nom de votre intégration App Store Connect dans Codemagic
+    environment:
+      flutter: stable
+      xcode: latest
+      cocoapods: default
+      ios_signing:
+        distribution_type: app_store
+        bundle_identifier: com.pyramid.pyramid_browser
+    scripts:
+      - *prepare_unix
+      - name: Installer les pods
+        script: |
+          cd ios
+          pod install
+      - name: Appliquer les profils de signature
+        script: xcode-project use-profiles
+      - name: Compiler l'IPA
+        script: |
+          flutter build ipa --release \
+            --export-options-plist=/Users/builder/export_options.plist
+    artifacts:
+      - build/ios/ipa/*.ipa
+    publishing:
+      app_store_connect:
+        auth: integration
+        submit_to_testflight: true
+
+  windows-exe:
+    name: Windows (EXE)
+    instance_type: windows_x2
+    max_build_duration: 60
+    environment:
+      flutter: stable
+    scripts:
+      - name: Préparer le projet Flutter
+        script: |
+          flutter create --org com.pyramid --project-name pyramid_browser --platforms=android,ios,windows .
+          flutter pub get
+          dart run build_runner build --delete-conflicting-outputs
+      - name: Compiler l'application Windows
+        script: flutter build windows --release
+      - name: Archiver le dossier de l'application
+        script: |
+          Compress-Archive -Path build\windows\x64\runner\Release\* -DestinationPath build\windows\PyramidBrowser-windows-x64.zip -Force
+    artifacts:
+      - build/windows/PyramidBrowser-windows-x64.zip
+      - build/windows/x64/runner/Release/**

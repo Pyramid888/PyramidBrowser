@@ -1,0 +1,27 @@
+allprojects {
+    repositories {
+        google()
+        mavenCentral()
+
+        // Dépôt Maven officiel de Mozilla (GeckoView, Glean, Application Services, ...)
+        maven {
+            name = "MozillaMaven"
+            url = uri("https://maven.mozilla.org/maven2/")
+            content {
+                includeGroupByRegex "org\\.mozilla.*"
+            }
+        }
+    }
+}
+
+rootProject.layout.buildDirectory.value(rootProject.layout.buildDirectory.dir("../../build").get())
+subprojects {
+    project.layout.buildDirectory.value(rootProject.layout.buildDirectory.dir(project.name).get())
+}
+subprojects {
+    project.evaluationDependsOn(":app")
+}
+
+tasks.register("clean", Delete) {
+    delete rootProject.layout.buildDirectory
+}

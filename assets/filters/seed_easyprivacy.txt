@@ -1,0 +1,35 @@
+! Title: PyramidBrowser - EasyPrivacy (jeu de départ embarqué)
+! Description: Règles anti-traçage minimales chargées hors-ligne au premier lancement.
+! La liste EasyPrivacy complète est téléchargée puis mise en cache par le moteur de blocage.
+||google-analytics.com^
+||googletagmanager.com^
+||googletagservices.com^
+||facebook.com/tr^
+||connect.facebook.net/*/fbevents.js
+||analytics.twitter.com^
+||static.ads-twitter.com^
+||bat.bing.com^
+||clarity.ms^
+||hotjar.com^
+||mouseflow.com^
+||fullstory.com^
+||segment.io^
+||segment.com/analytics.js
+||mixpanel.com^
+||amplitude.com^
+||scorecardresearch.com^
+||quantserve.com^
+||chartbeat.com^
+||px.ads.linkedin.com^
+||snap.licdn.com^
+||analytics.tiktok.com^
+||stats.wp.com^
+||pixel.wp.com^
+||optimizely.com^
+||crazyegg.com^
+||heap.io^
+||heapanalytics.com^
+||statcounter.com^
+||yandex.ru/metrika^
+||mc.yandex.ru^
+||branch.io^$third-party

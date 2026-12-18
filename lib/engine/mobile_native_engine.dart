@@ -1,0 +1,356 @@
+import 'dart:async';
+import 'dart:io';
+import 'dart:typed_data';
+import 'dart:convert';
+import 'package:archive/archive.dart';
+import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
+import 'package:path/path.dart' as p;
+import 'package:flutter/gestures.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
+import '../data/models.dart';
+import 'browser_engine_controller.dart';
+
+const _channel = MethodChannel('pyramid/engine');
+const _events = EventChannel('pyramid/engine/events');
+
+Map<String, dynamic> _configToMap(EngineConfig c) => {
+      'httpsOnly': c.httpsOnly,
+      'dohUri': c.dohUri,
+      'resistFingerprinting': c.resistFingerprinting,
+      'adblock': c.adblock,
+      'textScale': c.textScale,
+      'cookiePolicy': c.cookiePolicy,
+      'remoteDebugging': c.remoteDebugging,
+      'fingerprintScript': c.fingerprintScript,
+      'darkScript': c.darkScript,
+      'findScript': c.findScript,
+      'probeScript': c.probeScript,
+      // Android : règles consommées par l'extension Pyramid Shield (GeckoView)
+      'shieldRules': Platform.isAndroid ? c.rules.toShieldJson() : '',
+      // iOS : règles WKContentRuleList + domaines pour le compteur de traqueurs
+      'webkitRules': Platform.isIOS ? c.rules.toWebKitJson() : '',
+      'blockHosts': Platform.isIOS ? c.rules.domains : const <String>[],
+    };
+
+/// Implémentation commune Android (GeckoView, Kotlin) et iOS (WKWebView, Swift) :
+/// les deux plateformes exposent le même protocole MethodChannel / EventChannel / PlatformView.
+class MobileNativeEngine implements BrowserEngineController {
+  final StreamController<EngineEvent> _ctrl = StreamController<EngineEvent>.broadcast();
+  StreamSubscription<dynamic>? _sub;
+  late final _MobileExtensions _ext = _MobileExtensions(this);
+
+  @override
+  String get name => Platform.isAndroid ? 'GeckoView' : 'WebKit';
+
+  @override
+  Stream<EngineEvent> get events => _ctrl.stream;
+
+  @override
+  ExtensionApi get extensions => _ext;
+
+  @override
+  Future<void> initialize(EngineConfig config) async {
+    _sub = _events.receiveBroadcastStream().listen(_onEvent, onError: (_) {});
+    await _channel.invokeMethod('init', _configToMap(config));
+  }
+
+  void _onEvent(dynamic raw) {
+    if (raw is! Map) return;
+    final m = Map<String, dynamic>.from(raw);
+    final id = m['tabId'] as String?;
+    switch (m['type']) {
+      case 'tab':
+        if (id != null) _ctrl.add(TabChanged(id, Map<String, dynamic>.from(m['patch'] as Map)));
+        break;
+      case 'newTab':
+        _ctrl.add(NewTabRequested(id ?? '', m['url'] as String? ?? ''));
+        break;
+      case 'download':
+        _ctrl.add(DownloadRequested(
+          tabId: id,
+          url: m['url'] as String,
+          fileName: m['fileName'] as String?,
+          mimeType: m['mime'] as String?,
+          contentLength: (m['length'] as num?)?.toInt() ?? -1,
+        ));
+        break;
+      case 'blocked':
+        _ctrl.add(TrackersBlocked(tabId: id, originHost: m['origin'] as String?, count: (m['count'] as num?)?.toInt() ?? 1));
+        break;
+      case 'find':
+        if (id != null) _ctrl.add(FindChanged(id, (m['current'] as num).toInt(), (m['total'] as num).toInt()));
+        break;
+      case 'contextMenu':
+        if (id != null) _ctrl.add(ContextMenuRequested(id, m['link'] as String?, m['image'] as String?));
+        break;
+      case 'extensions':
+        _ctrl.add(const ExtensionsChanged());
+        break;
+      case 'fullscreen':
+        if (id != null) _ctrl.add(FullscreenChanged(id, m['value'] as bool? ?? false));
+        break;
+      case 'notice':
+        _ctrl.add(EngineNotice(m['message'] as String? ?? ''));
+        break;
+    }
+  }
+
+  @override
+  Future<void> applyConfig(EngineConfig config) => _channel.invokeMethod('applyConfig', _configToMap(config));
+
+  @override
+  Future<void> createTab(String id, {String? url, bool secret = false, bool desktopMode = false, String? containerId}) =>
+      _channel.invokeMethod('createTab', {'id': id, 'url': url ?? '', 'secret': secret, 'desktop': desktopMode, 'container': containerId ?? ''});
+
+  @override
+  Future<void> closeTab(String id) => _channel.invokeMethod('closeTab', {'id': id});
+
+  @override
+  Future<void> selectTab(String id) => _channel.invokeMethod('selectTab', {'id': id});
+
+  @override
+  Future<void> loadUrl(String id, String url) => _channel.invokeMethod('load', {'id': id, 'url': url});
+
+  @override
+  Future<void> goBack(String id) => _channel.invokeMethod('back', {'id': id});
+
+  @override
+  Future<void> goForward(String id) => _channel.invokeMethod('forward', {'id': id});
+
+  @override
+  Future<void> reload(String id) => _channel.invokeMethod('reload', {'id': id});
+
+  @override
+  Future<void> stop(String id) => _channel.invokeMethod('stop', {'id': id});
+
+  @override
+  Future<void> setZoom(String id, double zoom) => _channel.invokeMethod('setZoom', {'id': id, 'zoom': zoom});
+
+  @override
+  Future<void> setDesktopMode(String id, bool enabled) => _channel.invokeMethod('setDesktop', {'id': id, 'enabled': enabled});
+
+  @override
+  Future<void> setDarkMode(String id, bool enabled) => _channel.invokeMethod('setDark', {'id': id, 'enabled': enabled});
+
+  @override
+  Future<FindResult> find(String id, String text, {bool forward = true}) async {
+    final r = await _channel.invokeMethod<List<dynamic>>('find', {'id': id, 'text': text, 'forward': forward});
+    if (r == null || r.length < 2) return const FindResult(0, 0);
+    return FindResult((r[0] as num).toInt(), (r[1] as num).toInt());
+  }
+
+  @override
+  Future<void> clearFind(String id) => _channel.invokeMethod('clearFind', {'id': id});
+
+  @override
+  Future<Uint8List?> captureThumbnail(String id) async {
+    try {
+      return await _channel.invokeMethod<Uint8List>('thumbnail', {'id': id});
+    } catch (_) {
+      return null;
+    }
+  }
+
+  @override
+  Future<void> clearAllData() => _channel.invokeMethod('clearData', {'secretOnly': false});
+
+  @override
+  Future<void> clearSecretData() => _channel.invokeMethod('clearData', {'secretOnly': true});
+
+  @override
+  Future<String?> evaluate(String tabId, String js) async {
+    try {
+      return await _channel.invokeMethod<String>('evaluate', {'id': tabId, 'js': js});
+    } catch (_) {
+      return null;
+    }
+  }
+
+  @override
+  Future<Uint8List?> exportPdf(String tabId) async {
+    try {
+      return await _channel.invokeMethod<Uint8List>('pdf', {'id': tabId});
+    } catch (_) {
+      return null;
+    }
+  }
+
+  @override
+  Future<void> openDevTools(String tabId) => _channel.invokeMethod('devtools', {'id': tabId});
+
+  @override
+  Future<void> setSitePermission(String host, String type, String value) =>
+      _channel.invokeMethod('perm.set', {'host': host, 'type': type, 'value': value});
+
+  @override
+  Future<void> enterPip(String tabId) => _channel.invokeMethod('pip', {'id': tabId});
+
+  @override
+  Future<bool> pinShortcut(String title, String url) async =>
+      (await _channel.invokeMethod<bool>('pinShortcut', {'title': title, 'url': url})) ?? false;
+
+  @override
+  Widget buildView(String tabId) => NativeTabView(viewType: 'pyramid/engine_view', params: {'tabId': tabId}, keyId: tabId);
+
+  @override
+  Future<void> setViewVisible(bool visible) async {}
+
+  @override
+  Future<void> dispose() async {
+    await _sub?.cancel();
+    await _ctrl.close();
+  }
+}
+
+class NativeTabView extends StatelessWidget {
+  final String viewType;
+  final Map<String, dynamic> params;
+  final String keyId;
+  const NativeTabView({super.key, required this.viewType, required this.params, required this.keyId});
+
+  @override
+  Widget build(BuildContext context) {
+    if (Platform.isIOS) {
+      return UiKitView(
+        key: ValueKey('$viewType-$keyId'),
+        viewType: viewType,
+        creationParams: params,
+        creationParamsCodec: const StandardMessageCodec(),
+        gestureRecognizers: const <Factory<OneSequenceGestureRecognizer>>{
+          Factory<OneSequenceGestureRecognizer>(EagerGestureRecognizer.new),
+        },
+      );
+    }
+    return PlatformViewLink(
+      key: ValueKey('$viewType-$keyId'),
+      viewType: viewType,
+      surfaceFactory: (context, controller) => AndroidViewSurface(
+        controller: controller as AndroidViewController,
+        gestureRecognizers: const <Factory<OneSequenceGestureRecognizer>>{
+          Factory<OneSequenceGestureRecognizer>(EagerGestureRecognizer.new),
+        },
+        hitTestBehavior: PlatformViewHitTestBehavior.opaque,
+      ),
+      onCreatePlatformView: (p) {
+        return PlatformViewsService.initExpensiveAndroidView(
+          id: p.id,
+          viewType: viewType,
+          layoutDirection: TextDirection.ltr,
+          creationParams: params,
+          creationParamsCodec: const StandardMessageCodec(),
+          onFocus: () => p.onFocusChanged(true),
+        )
+          ..addOnPlatformViewCreatedListener(p.onPlatformViewCreated)
+          ..create();
+      },
+    );
+  }
+}
+
+class _MobileExtensions implements ExtensionApi {
+  final MobileNativeEngine engine;
+  _MobileExtensions(this.engine);
+
+  @override
+  bool get supportsXpi => Platform.isAndroid;
+
+  @override
+  List<String> get importExtensions => Platform.isAndroid ? ['xpi'] : ['json', 'js', 'zip'];
+
+  @override
+  Future<List<ExtensionInfo>> list() async {
+    final r = await _channel.invokeMethod<List<dynamic>>('ext.list') ?? [];
+    return r.map((e) {
+      final m = Map<String, dynamic>.from(e as Map);
+      final kindName = m['kind'] as String? ?? 'xpi';
+      return ExtensionInfo(
+        id: m['id'] as String,
+        name: m['name'] as String? ?? m['id'] as String,
+        version: m['version'] as String? ?? '',
+        description: m['description'] as String? ?? '',
+        enabled: m['enabled'] as bool? ?? true,
+        icon: m['icon'] as Uint8List?,
+        badgeText: m['badge'] as String? ?? '',
+        hasPopup: m['hasPopup'] as bool? ?? false,
+        removable: m['removable'] as bool? ?? true,
+        kind: ExtensionKind.values.firstWhere((k) => k.name == kindName, orElse: () => ExtensionKind.xpi),
+      );
+    }).toList();
+  }
+
+  @override
+  Future<void> installFromUrl(String url) async {
+    if (Platform.isAndroid) {
+      await _channel.invokeMethod('ext.installUrl', {'url': url});
+      return;
+    }
+    var name = Uri.parse(url).pathSegments.isEmpty ? 'extension.js' : Uri.parse(url).pathSegments.last;
+    if (!name.contains('.')) name = '$name.js';
+    final tmp = p.join(Directory.systemTemp.path, 'pyr_${DateTime.now().millisecondsSinceEpoch}_$name');
+    await Dio().download(url, tmp);
+    await installFromFile(tmp);
+  }
+
+  @override
+  Future<void> installFromFile(String path) async {
+    var target = path;
+    if (Platform.isIOS && path.toLowerCase().endsWith('.zip')) {
+      target = await _zipToUserScript(path);
+    }
+    await _channel.invokeMethod('ext.installFile', {'path': target});
+  }
+
+  /// Convertit un paquet WebExtension (.zip) en script utilisateur : les content_scripts (js + css)
+  /// du manifest sont concaténés et injectés via WKUserScript.
+  Future<String> _zipToUserScript(String zipPath) async {
+    final archive = ZipDecoder().decodeBytes(await File(zipPath).readAsBytes());
+    String read(String name) {
+      final f = archive.findFile(name);
+      return f == null ? '' : utf8.decode(f.content as List<int>, allowMalformed: true);
+    }
+
+    final manifest = jsonDecode(read('manifest.json')) as Map<String, dynamic>;
+    final name = manifest['name'] as String? ?? p.basenameWithoutExtension(zipPath);
+    final b = StringBuffer()
+      ..writeln('// ==UserScript==')
+      ..writeln('// @name ${name.replaceAll('\n', ' ')}')
+      ..writeln('// @version ${manifest['version'] ?? '1.0'}')
+      ..writeln('// @description ${(manifest['description'] as String? ?? 'Extension WebExtension').replaceAll('\n', ' ')}');
+    final scripts = (manifest['content_scripts'] as List?) ?? const [];
+    for (final cs in scripts.cast<Map<String, dynamic>>()) {
+      for (final m in ((cs['matches'] as List?) ?? const ['<all_urls>'])) {
+        b.writeln('// @match $m');
+      }
+    }
+    b.writeln('// @run-at document-end');
+    b.writeln('// ==/UserScript==');
+    for (final cs in scripts.cast<Map<String, dynamic>>()) {
+      for (final css in ((cs['css'] as List?) ?? const [])) {
+        b.writeln('(function(){var s=document.createElement("style");s.textContent=${jsonEncode(read('$css'))};(document.head||document.documentElement).appendChild(s);})();');
+      }
+      for (final js in ((cs['js'] as List?) ?? const [])) {
+        b.writeln(read('$js'));
+      }
+    }
+    final out = p.join(Directory.systemTemp.path, '${p.basenameWithoutExtension(zipPath)}_converted.js');
+    await File(out).writeAsString(b.toString());
+    return out;
+  }
+
+  @override
+  Future<void> setEnabled(String id, bool enabled) => _channel.invokeMethod('ext.setEnabled', {'id': id, 'enabled': enabled});
+
+  @override
+  Future<void> uninstall(String id) => _channel.invokeMethod('ext.uninstall', {'id': id});
+
+  @override
+  Future<PopupHandle?> openPopup(String id) async {
+    if (!Platform.isAndroid) return null;
+    final ok = await _channel.invokeMethod<bool>('ext.openPopup', {'id': id}) ?? false;
+    if (!ok) return null;
+    return PopupHandle(widget: NativeTabView(viewType: 'pyramid/popup_view', params: {'extId': id}, keyId: 'popup-$id'));
+  }
+}
