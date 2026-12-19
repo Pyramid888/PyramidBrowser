@@ -18,6 +18,7 @@ import org.json.JSONObject
 import org.mozilla.geckoview.AllowOrDeny
 import org.mozilla.geckoview.ContentBlocking
 import org.mozilla.geckoview.GeckoPreferenceController
+import org.mozilla.geckoview.ExperimentalGeckoViewApi
 import org.mozilla.geckoview.GeckoResult
 import org.mozilla.geckoview.GeckoRuntime
 import org.mozilla.geckoview.GeckoRuntimeSettings
@@ -219,9 +220,10 @@ class PyramidEngine(private val activity: MainActivity, messenger: BinaryMesseng
             override fun onInstallPromptRequest(
                 extension: WebExtension,
                 permissions: Array<String>,
-                origins: Array<String>
+                origins: Array<String>,
+                dataCollectionPermissions: Array<String>
             ): GeckoResult<WebExtension.PermissionPromptResponse>? =
-                GeckoResult.fromValue(WebExtension.PermissionPromptResponse(true, true))
+                GeckoResult.fromValue(WebExtension.PermissionPromptResponse(true, true, false))
         }
         applyConfig(cfg)
         rt.webExtensionController.installBuiltIn("resource://android/assets/extensions/pyramid-shield/").done({ ext ->
@@ -236,6 +238,7 @@ class PyramidEngine(private val activity: MainActivity, messenger: BinaryMesseng
         })
     }
 
+    @OptIn(markerClass = ExperimentalGeckoViewApi::class)
     private fun applyConfig(cfg: Map<*, *>) {
         val rt = runtime ?: return
         val https = cfg["httpsOnly"] as? Boolean ?: true

@@ -80,7 +80,7 @@ assets/i18n     traductions (en, es, de, it, pt) ; le français est la langue so
 ## Limites connues
 - **Ce projet n'a jamais été compilé ni exécuté** (aucun SDK Flutter/Android/Xcode/Visual Studio dans l'environnement de génération).
   Seule la syntaxe Dart, Kotlin et Swift a été vérifiée par un analyseur. Prévoyez des erreurs de compilation et d'API
-  (GeckoView 128, win32, Swift) à corriger au fil des builds Codemagic.
+  (GeckoView 164, win32, Swift) à corriger au fil des builds Codemagic.
 - **Windows** : Gecko n'est pas embarquable ; un vrai Firefox est piloté puis incrusté dans la fenêtre Flutter. Les menus Flutter masquent la page (capture affichée),
   l'écran partagé est indisponible, et les extensions non signées ne sont chargées que temporairement.
 - **iOS** : pas de DoH (profil système requis), compteur de traqueurs estimé, extensions limitées aux scripts et règles ; navigateur par défaut = entitlement Apple.
