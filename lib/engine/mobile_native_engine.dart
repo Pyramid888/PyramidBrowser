@@ -201,7 +201,11 @@ class MobileNativeEngine implements BrowserEngineController {
   @override
   Future<void> dispose() async {
     await _sub?.cancel();
-    await _ctrl.close();
+    try {
+      await _channel.invokeMethod('shutdown');
+    } finally {
+      await _ctrl.close();
+    }
   }
 }
 
