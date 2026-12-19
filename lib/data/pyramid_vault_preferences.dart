@@ -13,6 +13,7 @@ class PyramidVaultPreferences implements SharedPreferences {
   final SharedPreferences _raw;
   final FieldCipher _cipher;
   final Map<String, Object> _cache = {};
+  final Map<String, String> _physicalKeys = {};
 
   PyramidVaultPreferences._(this._raw, this._cipher);
 
@@ -26,8 +27,12 @@ class PyramidVaultPreferences implements SharedPreferences {
   }
 
   String _physicalKey(String key) {
+    final existing = _physicalKeys[key];
+    if (existing != null) return existing;
     final encrypted = _cipher.encrypt(key);
-    return '$_prefix${base64Url.encode(utf8.encode(encrypted))}';
+    final physical = '$_prefix${base64Url.encode(utf8.encode(encrypted))}';
+    _physicalKeys[key] = physical;
+    return physical;
   }
 
   String _encodeValue(Object value) {
@@ -96,10 +101,12 @@ class PyramidVaultPreferences implements SharedPreferences {
 
   Future<void> _load() async {
     _cache.clear();
+    _physicalKeys.clear();
     final keys = _raw.getKeys().toList();
 
     for (final physical in keys.where((key) => key.startsWith(_prefix))) {
       final logical = _logicalKey(physical);
+      if (logical != null) _physicalKeys[logical] = physical;
       final encrypted = _raw.getString(physical);
       if (logical == null || encrypted == null) continue;
       try {
@@ -184,6 +191,7 @@ class PyramidVaultPreferences implements SharedPreferences {
   Future<bool> clear() async {
     final keys = _raw.getKeys().where((key) => key.startsWith(_prefix)).toList();
     _cache.clear();
+    _physicalKeys.clear();
     var allRemoved = true;
     for (final key in keys) {
       allRemoved = await _raw.remove(key) && allRemoved;
@@ -196,6 +204,7 @@ class PyramidVaultPreferences implements SharedPreferences {
 
   void dispose() {
     _cache.clear();
+    _physicalKeys.clear();
     _cipher.dispose();
   }
 
