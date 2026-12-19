@@ -192,6 +192,9 @@ class _ReadyAppState extends ConsumerState<_ReadyApp> with WidgetsBindingObserve
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused) {
+      unawaited(ref.read(browserProvider.notifier).flushSession());
+    }
     if (state == AppLifecycleState.paused && isMobilePlatform) {
       // Le Mode Secret se reverrouille quand l'application passe en arrière-plan.
       ref.read(secretUnlockedProvider.notifier).state = false;
