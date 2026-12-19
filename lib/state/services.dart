@@ -195,6 +195,10 @@ class AppServices {
       await services.engine.dispose();
     } finally {
       await services.db.closeAndSeal();
+      services.cipher.dispose();
+      if (services.prefs is PyramidVaultPreferences) {
+        (services.prefs as PyramidVaultPreferences).dispose();
+      }
       _instance = null;
       _pendingEngine = null;
       _pendingEngineConfig = null;
