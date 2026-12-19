@@ -108,7 +108,7 @@ class WebView2WindowsEngine implements BrowserEngineController {
     _profileVault = WebView2ProfileVault(
       profileDirectory: Directory(p.join(support.path, 'webview2-profile')),
       vaultFile: File(p.join(support.path, 'webview2-profile.pvlt')),
-      masterKey: await KeyVault.masterKey(),
+      masterKey: PyramidVault.requireMasterKey(),
     );
     await _profileVault!.restore();
 
