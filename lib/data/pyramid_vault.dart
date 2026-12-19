@@ -186,9 +186,9 @@ class PyramidVault {
     final salt = _randomBytes(16);
     final nonce = _randomBytes(12);
     final wrappingKey = await _deriveWrappingKey(newPassphrase, salt);
-    final box = await crypto.AesGcm.with256bits().encrypt(
+    final box = await cryptography.AesGcm.with256bits().encrypt(
       currentKey,
-      secretKey: crypto.SecretKey(wrappingKey),
+      secretKey: cryptography.SecretKey(wrappingKey),
       nonce: nonce,
       aad: utf8.encode(_associatedData),
     );
