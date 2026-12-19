@@ -70,6 +70,11 @@ typedef _CreateProcessWNative = Int32 Function(
   Pointer<_StartupInfoW>,
   Pointer<_ProcessInformation>,
 );
+typedef _SetEnvironmentVariableWNative = Int32 Function(Pointer<Uint16>, Pointer<Uint16>);
+typedef _SetEnvironmentVariableWDart = int Function(Pointer<Uint16>, Pointer<Uint16>);
+final _SetEnvironmentVariableWDart _setEnvironmentVariableW =
+    DynamicLibrary.open('kernel32.dll').lookupFunction<_SetEnvironmentVariableWNative, _SetEnvironmentVariableWDart>('SetEnvironmentVariableW');
+
 typedef _CreateProcessWDart = int Function(
   Pointer<Uint16>,
   Pointer<Uint16>,
@@ -130,6 +135,9 @@ void _startGeckoHidden(
     ..dwFlags = 0x00000001
     ..wShowWindow = SW_HIDE;
 
+  final envName = 'MOZ_REMOTE_ALLOW_SYSTEM_ACCESS'.toNativeUtf16();
+  final envValue = '1'.toNativeUtf16();
+  final envWasSet = _setEnvironmentVariableW(envName, envValue) != 0;
   try {
     final created = _createProcessW(
       application.cast<Uint16>(),
@@ -153,6 +161,11 @@ void _startGeckoHidden(
     CloseHandle(process.ref.hThread.address);
     onStarted(process.ref.dwProcessId, process.ref.hProcess);
   } finally {
+    if (envWasSet) {
+      _setEnvironmentVariableW(envName, nullptr);
+    }
+    free(envName);
+    free(envValue);
     free(application);
     free(commandLine);
     free(currentDirectory);
