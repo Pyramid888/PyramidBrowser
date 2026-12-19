@@ -137,7 +137,7 @@ void _startGeckoHidden(
 
   final envName = 'MOZ_REMOTE_ALLOW_SYSTEM_ACCESS'.toNativeUtf16();
   final envValue = '1'.toNativeUtf16();
-  final envWasSet = _setEnvironmentVariableW(envName, envValue) != 0;
+  final envWasSet = _setEnvironmentVariableW(envName.cast<Uint16>(), envValue.cast<Uint16>()) != 0;
   if (!envWasSet) {
     free(envName);
     free(envValue);
@@ -172,7 +172,7 @@ void _startGeckoHidden(
     onStarted(process.ref.dwProcessId, process.ref.hProcess);
   } finally {
     if (envWasSet) {
-      _setEnvironmentVariableW(envName, nullptr);
+      _setEnvironmentVariableW(envName.cast<Uint16>(), nullptr);
     }
     free(envName);
     free(envValue);
