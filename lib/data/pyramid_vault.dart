@@ -3,7 +3,9 @@ import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
 
-import 'package:cryptography/cryptography.dart' as crypto;
+import 'package:crypto/crypto.dart' as crypto_hash;
+import 'package:cryptography/cryptography.dart' as cryptography;
+import 'package:encrypt/encrypt.dart' as enc;
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
@@ -48,7 +50,7 @@ class PyramidVault {
       Uint8List.fromList(List<int>.generate(count, (_) => _random.nextInt(256)));
 
   static Future<Uint8List> _deriveWrappingKey(String passphrase, Uint8List salt) async {
-    final algorithm = crypto.Argon2id(
+    final algorithm = cryptography.Argon2id(
       memory: _memoryKiB,
       parallelism: _parallelism,
       iterations: _iterations,
@@ -73,10 +75,10 @@ class PyramidVault {
     final salt = _randomBytes(16);
     final nonce = _randomBytes(12);
     final wrappingKey = await _deriveWrappingKey(passphrase, salt);
-    final algorithm = crypto.AesGcm.with256bits();
+    final algorithm = cryptography.AesGcm.with256bits();
     final box = await algorithm.encrypt(
       legacyKey,
-      secretKey: crypto.SecretKey(wrappingKey),
+      secretKey: cryptography.SecretKey(wrappingKey),
       nonce: nonce,
       aad: utf8.encode(_associatedData),
     );
@@ -142,10 +144,10 @@ class PyramidVault {
       }
 
       final wrappingKey = await _deriveWrappingKey(passphrase, Uint8List.fromList(salt));
-      final box = crypto.SecretBox(
+      final box = cryptography.SecretBox(
         ciphertext,
         nonce: nonce,
-        mac: crypto.Mac(mac),
+        mac: cryptography.Mac(mac),
       );
       final clear = await crypto.AesGcm.with256bits().decrypt(
         box,
@@ -215,6 +217,191 @@ class PyramidVault {
     final key = _masterKey;
     if (key != null) key.fillRange(0, key.length, 0);
     _masterKey = null;
+  }
+
+
+  static List<int> _u32(int value) => [
+        (value >> 24) & 0xff,
+        (value >> 16) & 0xff,
+        (value >> 8) & 0xff,
+        value & 0xff,
+      ];
+
+  static List<int> _u64(int value) => [
+        for (var shift = 56; shift >= 0; shift -= 8) (value >> shift) & 0xff,
+      ];
+
+  static int _readU32(List<int> bytes) =>
+      (bytes[0] << 24) | (bytes[1] << 16) | (bytes[2] << 8) | bytes[3];
+
+  static int _readU64(List<int> bytes) {
+    var value = 0;
+    for (final byte in bytes) {
+      value = (value << 8) | byte;
+    }
+    return value;
+  }
+
+  static Future<List<int>> _readExact(RandomAccessFile file, int length) async {
+    final result = <int>[];
+    while (result.length < length) {
+      final part = await file.read(length - result.length);
+      if (part.isEmpty) throw const FormatException('Fichier PyramidVault tronqué.');
+      result.addAll(part);
+    }
+    return result;
+  }
+
+  static Future<enc.Encrypter> _fileEncrypter(
+    Uint8List rootKey,
+    List<int> salt,
+    String purpose,
+  ) async {
+    final input = <int>[
+      ...utf8.encode('PyramidVault/file/v1/'),
+      ...utf8.encode(purpose),
+      0,
+      ...salt,
+    ];
+    final derived = crypto_hash.Hmac(crypto_hash.sha256, rootKey).convert(input).bytes;
+    return enc.Encrypter(
+      enc.AES(enc.Key(Uint8List.fromList(derived)), mode: enc.AESMode.gcm),
+    );
+  }
+
+  /// Déchiffre un fichier scellé uniquement après déverrouillage de PyramidVault.
+  /// Chaque bloc AES-GCM possède un nonce aléatoire et un compteur authentifié.
+  static Future<void> restoreFile({
+    required File sealedFile,
+    required File clearFile,
+    required String purpose,
+  }) async {
+    if (!await sealedFile.exists()) return;
+
+    // Un arrêt brutal peut avoir laissé le fichier de travail en clair.
+    // Sa version la plus récente est d'abord rescéllée avant d'être restaurée.
+    if (await clearFile.exists()) {
+      await sealFile(clearFile: clearFile, sealedFile: sealedFile, purpose: purpose);
+    }
+
+    final rootKey = requireMasterKey();
+    final input = await sealedFile.open();
+    final temporary = File('${clearFile.path}.restore.tmp');
+    final output = await temporary.open(mode: FileMode.write);
+    try {
+      final magic = await _readExact(input, 7);
+      if (ascii.decode(magic) != 'PVFILE1') {
+        throw const FormatException('Format de fichier PyramidVault invalide.');
+      }
+      final salt = await _readExact(input, 16);
+      final encrypter = await _fileEncrypter(rootKey, salt, purpose);
+      var expectedIndex = 0;
+      var finished = false;
+
+      while (!finished) {
+        final lengthBytes = await _readExact(input, 4);
+        final length = _readU32(lengthBytes);
+        final iv = await _readExact(input, 12);
+        final encryptedLength = length == 0xffffffff ? 12 + 16 : 8 + length + 16;
+        if (encryptedLength < 28 || encryptedLength > 8 + 1024 * 1024 + 16) {
+          throw const FormatException('Taille de bloc PyramidVault invalide.');
+        }
+        final encryptedBytes = await _readExact(input, encryptedLength);
+        final clear = encrypter.decryptBytes(
+          enc.Encrypted(Uint8List.fromList(encryptedBytes)),
+          iv: enc.IV(Uint8List.fromList(iv)),
+        );
+        if (clear.length < 8 || _readU64(clear.sublist(0, 8)) != expectedIndex) {
+          clear.fillRange(0, clear.length, 0);
+          throw const FormatException('Ordre ou intégrité des blocs PyramidVault invalide.');
+        }
+
+        if (length == 0xffffffff) {
+          if (clear.length != 12 || ascii.decode(clear.sublist(8)) != 'END1') {
+            clear.fillRange(0, clear.length, 0);
+            throw const FormatException('Fin du fichier PyramidVault invalide.');
+          }
+          finished = true;
+        } else {
+          if (clear.length != length + 8) {
+            clear.fillRange(0, clear.length, 0);
+            throw const FormatException('Longueur de bloc PyramidVault invalide.');
+          }
+          await output.writeFrom(clear, 8);
+          expectedIndex++;
+        }
+        clear.fillRange(0, clear.length, 0);
+      }
+
+      if ((await input.read(1)).isNotEmpty) {
+        throw const FormatException('Données inattendues après le fichier PyramidVault.');
+      }
+      await output.flush();
+      await output.close();
+      if (await clearFile.exists()) await clearFile.delete();
+      await temporary.rename(clearFile.path);
+    } catch (_) {
+      await output.close();
+      if (await temporary.exists()) await temporary.delete();
+      rethrow;
+    } finally {
+      await input.close();
+      rootKey.fillRange(0, rootKey.length, 0);
+    }
+  }
+
+  /// Scelle un fichier local par blocs authentifiés puis supprime son nom clair.
+  /// La suppression logique ne garantit pas l'effacement physique des blocs SSD,
+  /// snapshots système ou sauvegardes déjà créées.
+  static Future<void> sealFile({
+    required File clearFile,
+    required File sealedFile,
+    required String purpose,
+  }) async {
+    if (!await clearFile.exists()) return;
+    final rootKey = requireMasterKey();
+    final salt = _randomBytes(16);
+    final encrypter = await _fileEncrypter(rootKey, salt, purpose);
+    final input = await clearFile.open();
+    final temporary = File('${sealedFile.path}.tmp');
+    final output = await temporary.open(mode: FileMode.write);
+    try {
+      await output.writeFrom(ascii.encode('PVFILE1'));
+      await output.writeFrom(salt);
+      var index = 0;
+      while (true) {
+        final chunk = await input.read(1024 * 1024);
+        if (chunk.isEmpty) break;
+        final clear = Uint8List.fromList([..._u64(index), ...chunk]);
+        final iv = _randomBytes(12);
+        final encrypted = encrypter.encryptBytes(clear, iv: enc.IV(iv));
+        await output.writeFrom(_u32(chunk.length));
+        await output.writeFrom(iv);
+        await output.writeFrom(encrypted.bytes);
+        clear.fillRange(0, clear.length, 0);
+        index++;
+      }
+
+      final endMarker = Uint8List.fromList([..._u64(index), ...ascii.encode('END1')]);
+      final endIv = _randomBytes(12);
+      final encryptedEnd = encrypter.encryptBytes(endMarker, iv: enc.IV(endIv));
+      await output.writeFrom(_u32(0xffffffff));
+      await output.writeFrom(endIv);
+      await output.writeFrom(encryptedEnd.bytes);
+      endMarker.fillRange(0, endMarker.length, 0);
+      await output.flush();
+      await output.close();
+      if (await sealedFile.exists()) await sealedFile.delete();
+      await temporary.rename(sealedFile.path);
+      await clearFile.delete();
+    } catch (_) {
+      await output.close();
+      if (await temporary.exists()) await temporary.delete();
+      rethrow;
+    } finally {
+      await input.close();
+      rootKey.fillRange(0, rootKey.length, 0);
+    }
   }
 
   static void _validatePassphrase(String passphrase) {
