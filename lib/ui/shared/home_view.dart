@@ -14,38 +14,25 @@ import '../../services/i18n.dart';
 
 class PyramidLogo extends StatelessWidget {
   final double size;
+
   const PyramidLogo({super.key, this.size = 64});
-  @override
-  Widget build(BuildContext context) => CustomPaint(size: Size(size, size), painter: _LogoPainter());
-}
-
-class _LogoPainter extends CustomPainter {
-  @override
-  void paint(Canvas canvas, Size s) {
-    final left = Path()
-      ..moveTo(s.width * 0.5, s.height * 0.06)
-      ..lineTo(s.width * 0.04, s.height * 0.92)
-      ..lineTo(s.width * 0.5, s.height * 0.78)
-      ..close();
-    final right = Path()
-      ..moveTo(s.width * 0.5, s.height * 0.06)
-      ..lineTo(s.width * 0.96, s.height * 0.92)
-      ..lineTo(s.width * 0.5, s.height * 0.78)
-      ..close();
-    canvas.drawPath(
-        left,
-        Paint()
-          ..shader = const LinearGradient(colors: [PyramidColors.pink, PyramidColors.orange], begin: Alignment.topLeft, end: Alignment.bottomRight)
-              .createShader(Offset.zero & s));
-    canvas.drawPath(
-        right,
-        Paint()
-          ..shader = const LinearGradient(colors: [PyramidColors.violet, PyramidColors.violetDeep], begin: Alignment.topRight, end: Alignment.bottomLeft)
-              .createShader(Offset.zero & s));
-  }
 
   @override
-  bool shouldRepaint(covariant CustomPainter old) => false;
+  Widget build(BuildContext context) => ClipRRect(
+        borderRadius: BorderRadius.circular(size * 0.18),
+        child: Image.asset(
+          'assets/branding/pyramid_browser.jpg',
+          width: size,
+          height: size,
+          fit: BoxFit.cover,
+          filterQuality: FilterQuality.high,
+          errorBuilder: (_, __, ___) => SizedBox(
+            width: size,
+            height: size,
+            child: Icon(Icons.public_rounded, size: size * 0.66),
+          ),
+        ),
+      );
 }
 
 class NewsItem {
