@@ -3,6 +3,8 @@ import 'dart:ui' show PlatformDispatcher;
 import 'package:shared_preferences/shared_preferences.dart';
 import '../core/constants.dart';
 import '../data/cipher.dart';
+import '../data/pyramid_vault.dart';
+import '../data/pyramid_vault_preferences.dart';
 import '../data/database.dart';
 import '../data/extra_repositories.dart';
 import '../data/models.dart';
@@ -78,9 +80,10 @@ class AppServices {
 
   static Future<AppServices> _build(String profile, BrowserEngineController engine, AdblockEngine adblock, SharedPreferences prefs,
       TtsService tts) async {
-    final key = await KeyVault.masterKey();
+    final key = PyramidVault.requireMasterKey();
     final db = await AppDatabase.open(key, profile: profile);
     final cipher = FieldCipher.create(key);
+    key.fillRange(0, key.length, 0);
     final downloadRepo = DownloadRepository(db, cipher);
     final downloads = DownloadsNotifier(downloadRepo);
     await downloads.load();
@@ -93,12 +96,15 @@ class AppServices {
 
   static Future<void> bootstrap({void Function(String)? status}) async {
     status?.call('Chargement des préférences…');
-    final prefs = await SharedPreferences.getInstance();
-    final bootstrapCipher = FieldCipher.create(await KeyVault.masterKey());
+    final rawPrefs = await SharedPreferences.getInstance();
+    final preferenceKey = PyramidVault.requireMasterKey();
+    final preferenceCipher = FieldCipher.create(preferenceKey);
+    preferenceKey.fillRange(0, preferenceKey.length, 0);
+    final prefs = await PyramidVaultPreferences.open(rawPrefs, preferenceCipher);
+    final bootstrapCipher = preferenceCipher;
     final profile = ProfileManager(prefs, bootstrapCipher).active;
     final skey = profile == 'default' ? 'settings' : 'settings_$profile';
     final storedSettings = prefs.getString(skey);
-    final settingsCipher = FieldCipher.create(await KeyVault.masterKey());
     final settings = BrowserSettings.decode(storedSettings == null ? null : settingsCipher.decrypt(storedSettings));
     await I18n.load(I18n.resolve(settings.str('uiLang', 'system'), _systemLang()));
     status?.call('Ouverture de la base chiffrée…');
