@@ -149,9 +149,9 @@ class PyramidVault {
         nonce: nonce,
         mac: cryptography.Mac(mac),
       );
-      final clear = await crypto.AesGcm.with256bits().decrypt(
+      final clear = await cryptography.AesGcm.with256bits().decrypt(
         box,
-        secretKey: crypto.SecretKey(wrappingKey),
+        secretKey: cryptography.SecretKey(wrappingKey),
         aad: utf8.encode(_associatedData),
       );
       wrappingKey.fillRange(0, wrappingKey.length, 0);
@@ -276,13 +276,13 @@ class PyramidVault {
     required File clearFile,
     required String purpose,
   }) async {
-    if (!await sealedFile.exists()) return;
-
-    // Un arrêt brutal peut avoir laissé le fichier de travail en clair.
-    // Sa version la plus récente est d'abord rescéllée avant d'être restaurée.
+    // Même un profil créé avant l'activation du coffre doit être scellé.
+    // Si les deux versions existent, la version claire est la dernière écriture
+    // possible après un arrêt brutal et remplace donc l'ancien coffre.
     if (await clearFile.exists()) {
       await sealFile(clearFile: clearFile, sealedFile: sealedFile, purpose: purpose);
     }
+    if (!await sealedFile.exists()) return;
 
     final rootKey = requireMasterKey();
     final input = await sealedFile.open();
