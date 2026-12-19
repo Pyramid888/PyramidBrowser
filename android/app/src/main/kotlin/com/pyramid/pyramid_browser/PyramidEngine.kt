@@ -189,13 +189,17 @@ class PyramidEngine(private val activity: MainActivity, messenger: BinaryMesseng
                 "ext.openPopup" -> extOpenPopup(call.argument("id")!!, result)
                 else -> result.notImplemented()
             }
-        } catch (e: Exception) {
-            result.error("engine", e.message, null)
+        } catch (e: Throwable) {
+            result.error("engine", e.message ?: e.javaClass.simpleName, null)
         }
     }
 
     // ------------------------------------------------------------------------------ runtime
     private fun initRuntime(cfg: Map<*, *>) {
+        runtime?.let {
+            applyConfig(cfg)
+            return
+        }
         val cb = ContentBlocking.Settings.Builder()
             .antiTracking(ContentBlocking.AntiTracking.STRICT)
             .enhancedTrackingProtectionLevel(ContentBlocking.EtpLevel.STRICT)
