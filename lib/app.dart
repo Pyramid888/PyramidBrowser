@@ -92,14 +92,25 @@ class _ReadyAppState extends ConsumerState<_ReadyApp> with WidgetsBindingObserve
   late final NativeOverlayObserver _observer = NativeOverlayObserver(ref);
   StreamSubscription<Uri>? _linkSub;
   Timer? _dropTimer;
+  bool _engineLoading = true;
+  Object? _engineError;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    WidgetsBinding.instance.addPostFrameCallback((_) async {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      unawaited(_startBrowser());
+    });
+  }
+
+  Future<void> _startBrowser() async {
+    try {
       await ref.read(browserProvider.notifier).start();
-      if (LaunchArgs.appUrl != null) await ref.read(browserProvider.notifier).openTab(url: LaunchArgs.appUrl, appMode: true);
+      if (!mounted) return;
+      if (LaunchArgs.appUrl != null) {
+        await ref.read(browserProvider.notifier).openTab(url: LaunchArgs.appUrl, appMode: true);
+      }
       _listenLinks();
       final services = ref.read(servicesProvider);
       if (services.adblock.isStale) {
@@ -107,8 +118,12 @@ class _ReadyAppState extends ConsumerState<_ReadyApp> with WidgetsBindingObserve
           if (ok) await ref.read(settingsProvider.notifier).refreshEngine();
         }));
       }
-      _dropTimer = Timer.periodic(const Duration(seconds: 90), (_) => _checkDrop());
-    });
+      _dropTimer ??= Timer.periodic(const Duration(seconds: 90), (_) => _checkDrop());
+    } catch (error) {
+      if (mounted) setState(() => _engineError = error);
+    } finally {
+      if (mounted) setState(() => _engineLoading = false);
+    }
   }
 
   Future<void> _checkDrop() async {
@@ -192,7 +207,92 @@ class _ReadyAppState extends ConsumerState<_ReadyApp> with WidgetsBindingObserve
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
       navigatorObservers: desktop ? [_observer] : const [],
       builder: (ctx, child) => ToastHost(snack: !desktop, child: child ?? const SizedBox.shrink()),
-      home: desktop ? const DesktopShell() : const MobileShell(),
+      home: Stack(
+        children: [
+          Positioned.fill(
+            child: AbsorbPointer(
+              absorbing: _engineLoading || _engineError != null,
+              child: desktop ? const DesktopShell() : const MobileShell(),
+            ),
+          ),
+          if (_engineLoading)
+            Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              child: SafeArea(
+                bottom: false,
+                child: Material(
+                  color: Theme.of(context).colorScheme.surface,
+                  elevation: 2,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const LinearProgressIndicator(minHeight: 2),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                        child: Row(
+                          children: [
+                            const SizedBox(
+                              width: 15,
+                              height: 15,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Text(
+                                tr('Démarrage du moteur Gecko…'),
+                                style: Theme.of(context).textTheme.bodySmall,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          if (_engineError != null)
+            Positioned.fill(
+              child: ColoredBox(
+                color: Theme.of(context).scaffoldBackgroundColor.withOpacity(0.94),
+                child: Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Card(
+                      child: Padding(
+                        padding: const EdgeInsets.all(22),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(Icons.error_outline_rounded, size: 38),
+                            const SizedBox(height: 12),
+                            Text(
+                              tr('Impossible de démarrer le moteur Gecko'),
+                              style: Theme.of(context).textTheme.titleMedium,
+                              textAlign: TextAlign.center,
+                            ),
+                            const SizedBox(height: 10),
+                            SelectableText(
+                              '$_engineError',
+                              textAlign: TextAlign.center,
+                            ),
+                            const SizedBox(height: 14),
+                            Text(
+                              tr('Fermez puis relancez PyramidBrowser après avoir vérifié son installation.'),
+                              textAlign: TextAlign.center,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
     );
   }
 }
