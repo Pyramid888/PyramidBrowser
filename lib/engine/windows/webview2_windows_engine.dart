@@ -320,7 +320,6 @@ class WebView2WindowsEngine implements BrowserEngineController {
     if (c == null || text.isEmpty) return const FindResult(0, 0);
     await c.findAllAsync(find: text);
     await c.findNext(forward: forward);
-    _events.add(FindChanged(id, 0, 0));
     return const FindResult(0, 0);
   }
 
@@ -587,7 +586,7 @@ class WebView2WindowsEngine implements BrowserEngineController {
     final host = Uri.tryParse(request.origin.toString())?.host.toLowerCase() ?? '';
     final resources = request.resources;
     final canGrant = resources.isNotEmpty && resources.every((resource) {
-      final r = resource.toLowerCase();
+      final r = resource.toString().toLowerCase();
       final type = r.contains('camera')
           ? 'camera'
           : r.contains('microphone')
@@ -672,6 +671,9 @@ class _WebView2TabView extends StatelessWidget {
       onLoadStop: (controller, url) => unawaited(engine._onLoadStop(tab, url)),
       onProgressChanged: (controller, progress) => engine._onProgress(tab, progress),
       onTitleChanged: (controller, title) => unawaited(engine._onTitleChanged(tab, title)),
+      onFindResultReceived: (controller, activeMatchOrdinal, numberOfMatches, isDoneCounting) {
+        engine._events.add(FindChanged(tab.id, activeMatchOrdinal + 1, numberOfMatches));
+      },
       onUpdateVisitedHistory: (controller, url, isReload) {
         if (url != null) {
           tab.url = url.toString();
