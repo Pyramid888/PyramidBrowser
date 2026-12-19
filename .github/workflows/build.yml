@@ -77,6 +77,10 @@ jobs:
           yes | "$SDKMANAGER" --licenses >/dev/null
           set -o pipefail
           "$SDKMANAGER" --channel=3 --install "platforms;android-37.1"
+          test -f "$SDK_ROOT/platforms/android-37.1/android.jar" || {
+            echo "Android SDK Platform 37.1 installation did not produce android.jar."
+            exit 1
+          }
 
 
       - name: Generate missing Flutter platform scaffolding
