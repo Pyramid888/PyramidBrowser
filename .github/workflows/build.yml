@@ -61,7 +61,7 @@ jobs:
           channel: stable
           cache: true
 
-      - name: Install Android SDK 36
+      - name: Install Android SDK 37 preview
         shell: bash
         run: |
           SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
@@ -76,7 +76,7 @@ jobs:
           set +o pipefail
           yes | "$SDKMANAGER" --licenses >/dev/null
           set -o pipefail
-          "$SDKMANAGER" --install "platforms;android-37"
+          "$SDKMANAGER" --channel=3 --install "platforms;android-37"
 
 
       - name: Generate missing Flutter platform scaffolding
@@ -166,88 +166,6 @@ jobs:
         with:
           name: PyramidBrowser-Android-APK
           path: build/app/outputs/flutter-apk/app-release.apk
-          if-no-files-found: error
-          retention-days: 14
-
-  ios-ipa:
-    name: iOS unsigned IPA
-    runs-on: macos-15
-    timeout-minutes: 60
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Set up Flutter
-        uses: subosito/flutter-action@v2
-        with:
-          channel: stable
-          cache: true
-
-      - name: Generate missing Flutter platform scaffolding
-        run: flutter create --org com.pyramid --project-name pyramid_browser --platforms=android,ios,windows .
-
-      - name: Set up Python for application icons
-        uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-
-      - name: Apply supplied PyramidBrowser logo to native app icons
-        run: |
-          python -m pip install --disable-pip-version-check Pillow
-          python scripts/generate_platform_icons.py
-
-      - name: Remove generated Kotlin Gradle files
-        run: rm -f android/build.gradle.kts android/settings.gradle.kts android/app/build.gradle.kts
-
-      - name: Set iOS deployment target
-        run: |
-          sed -i '' -E 's/IPHONEOS_DEPLOYMENT_TARGET = [0-9.]+;/IPHONEOS_DEPLOYMENT_TARGET = 15.0;/g' ios/Runner.xcodeproj/project.pbxproj
-
-      - name: Set iOS bundle identifier
-        run: |
-          sed -i '' -E 's/PRODUCT_BUNDLE_IDENTIFIER = [^;]+;/PRODUCT_BUNDLE_IDENTIFIER = com.pyramid.browser;/g' ios/Runner.xcodeproj/project.pbxproj
-          grep -q 'PRODUCT_BUNDLE_IDENTIFIER = com.pyramid.browser;' ios/Runner.xcodeproj/project.pbxproj
-
-      - name: Resolve dependencies
-        run: flutter pub get
-
-      - name: Generate Drift database code
-        run: dart run build_runner build
-
-      - name: Install CocoaPods
-        run: |
-          cd ios
-          pod install --repo-update
-
-      - name: Configure iOS release without signing
-        run: flutter build ios --release --config-only
-
-      - name: Build iOS app without a development team
-        run: |
-          xcodebuild \
-            -workspace ios/Runner.xcworkspace \
-            -scheme Runner \
-            -configuration Release \
-            -sdk iphoneos \
-            -destination 'generic/platform=iOS' \
-            CODE_SIGNING_ALLOWED=NO \
-            CODE_SIGNING_REQUIRED=NO \
-            CODE_SIGN_IDENTITY='' \
-            DEVELOPMENT_TEAM='' \
-            build
-
-      - name: Package unsigned IPA
-        run: |
-          mkdir -p build/ios/ipa/Payload
-          ditto build/ios/iphoneos/Runner.app build/ios/ipa/Payload/Runner.app
-          cd build/ios/ipa
-          zip -qry PyramidBrowser-unsigned.ipa Payload
-
-      - name: Upload unsigned IPA
-        uses: actions/upload-artifact@v4
-        with:
-          name: PyramidBrowser-iOS-unsigned-IPA
-          path: build/ios/ipa/PyramidBrowser-unsigned.ipa
           if-no-files-found: error
           retention-days: 14
 
