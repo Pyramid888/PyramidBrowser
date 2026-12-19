@@ -1,8 +1,10 @@
 import 'dart:async';
+import 'dart:io';
 import 'package:app_links/app_links.dart';
 import 'package:flutter/material.dart' hide Text;
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:window_manager/window_manager.dart';
 import 'core/theme.dart';
 import 'core/utils.dart';
 import 'services/i18n.dart';
@@ -88,17 +90,22 @@ class _ReadyApp extends ConsumerStatefulWidget {
   ConsumerState<_ReadyApp> createState() => _ReadyAppState();
 }
 
-class _ReadyAppState extends ConsumerState<_ReadyApp> with WidgetsBindingObserver {
+class _ReadyAppState extends ConsumerState<_ReadyApp> with WidgetsBindingObserver, WindowListener {
   late final NativeOverlayObserver _observer = NativeOverlayObserver(ref);
   StreamSubscription<Uri>? _linkSub;
   Timer? _dropTimer;
   bool _engineLoading = true;
+  bool _closing = false;
   Object? _engineError;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    if (Platform.isWindows) {
+      windowManager.addListener(this);
+      unawaited(windowManager.setPreventClose(true));
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) {
       unawaited(_startBrowser());
     });
@@ -123,6 +130,25 @@ class _ReadyAppState extends ConsumerState<_ReadyApp> with WidgetsBindingObserve
       if (mounted) setState(() => _engineError = error);
     } finally {
       if (mounted) setState(() => _engineLoading = false);
+    }
+  }
+
+  @override
+  void onWindowClose() {
+    if (!Platform.isWindows || _closing) return;
+    _closing = true;
+    unawaited(_closeWindowsApp());
+  }
+
+  Future<void> _closeWindowsApp() async {
+    try {
+      await ref.read(browserProvider.notifier).flushSession();
+    } catch (_) {}
+    try {
+      await AppServices.shutdown();
+    } finally {
+      await windowManager.setPreventClose(false);
+      await windowManager.destroy();
     }
   }
 
@@ -178,6 +204,7 @@ class _ReadyAppState extends ConsumerState<_ReadyApp> with WidgetsBindingObserve
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    if (Platform.isWindows) windowManager.removeListener(this);
     _linkSub?.cancel();
     _dropTimer?.cancel();
     super.dispose();
