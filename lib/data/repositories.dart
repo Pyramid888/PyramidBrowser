@@ -207,13 +207,14 @@ class HistoryRepository {
 
 class DownloadRepository {
   final AppDatabase db;
-  DownloadRepository(this.db);
+  final FieldCipher cipher;
+  DownloadRepository(this.db, this.cipher);
 
   DownloadItem _map(DownloadRow r) => DownloadItem(
         id: r.id,
-        url: r.url,
-        fileName: r.fileName,
-        savePath: r.savePath,
+        url: cipher.decrypt(r.url),
+        fileName: cipher.decrypt(r.fileName),
+        savePath: cipher.decrypt(r.savePath),
         totalBytes: r.totalBytes,
         receivedBytes: r.receivedBytes,
         status: DownloadStatus.values[r.status.clamp(0, DownloadStatus.values.length - 1)],
@@ -226,13 +227,13 @@ class DownloadRepository {
   }
 
   Future<int> insert(String url, String fileName, String savePath) => db.into(db.downloadRows).insert(
-        DownloadRowsCompanion.insert(url: url, fileName: fileName, savePath: savePath, createdAt: DateTime.now()),
+        DownloadRowsCompanion.insert(url: cipher.encrypt(url), fileName: cipher.encrypt(fileName), savePath: cipher.encrypt(savePath), createdAt: DateTime.now()),
       );
 
   Future<void> save(DownloadItem d) =>
       (db.update(db.downloadRows)..where((t) => t.id.equals(d.id))).write(DownloadRowsCompanion(
-        fileName: Value(d.fileName),
-        savePath: Value(d.savePath),
+        fileName: Value(cipher.encrypt(d.fileName)),
+        savePath: Value(cipher.encrypt(d.savePath)),
         totalBytes: Value(d.totalBytes),
         receivedBytes: Value(d.receivedBytes),
         status: Value(d.status.index),
