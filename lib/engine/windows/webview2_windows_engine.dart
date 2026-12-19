@@ -1,0 +1,661 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_inappwebview/flutter_inappwebview.dart';
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
+
+import '../../data/cipher.dart';
+import '../../data/models.dart';
+import '../../services/scripts.dart';
+import 'browser_engine_controller.dart';
+import 'windows/webview2_profile_vault.dart';
+
+class WebView2WindowsEngine implements BrowserEngineController {
+  final StreamController<EngineEvent> _events = StreamController<EngineEvent>.broadcast();
+  final Map<String, _WebView2Tab> _tabs = {};
+  final Map<String, String> _permissions = {};
+  final _WindowsExtensionApi _extensions = _WindowsExtensionApi();
+
+  EngineConfig? _config;
+  WebViewEnvironment? _environment;
+  WebView2ProfileVault? _profileVault;
+  Directory? _privateRoot;
+  String? _defaultUserAgent;
+  String? _runtimeVersion;
+  String? _blockedNoticeHost;
+  String? _activeTabId;
+  bool _initialized = false;
+  bool _disposed = false;
+
+  static const Set<String> _privacyBlockedHosts = {
+    'vortex.data.microsoft.com',
+    'settings-win.data.microsoft.com',
+    'watson.telemetry.microsoft.com',
+    'browser.events.data.microsoft.com',
+    'self.events.data.microsoft.com',
+    'telemetry.microsoft.com',
+    'telemetry.urs.microsoft.com',
+    'oca.telemetry.microsoft.com',
+    'sqm.telemetry.microsoft.com',
+    'choice.microsoft.com',
+    'doubleclick.net',
+    'googlesyndication.com',
+    'googleadservices.com',
+    'google-analytics.com',
+    'googletagmanager.com',
+    'connect.facebook.net',
+    'facebook.net',
+    'adnxs.com',
+    'taboola.com',
+    'outbrain.com',
+    'scorecardresearch.com',
+    'quantserve.com',
+    'criteo.com',
+    'adform.net',
+  };
+
+  @override
+  String get name => 'WebView2';
+
+  @override
+  Stream<EngineEvent> get events => _events.stream;
+
+  @override
+  ExtensionApi get extensions => _extensions;
+
+  String get runtimeVersion => _runtimeVersion ?? '';
+
+  @override
+  Future<void> initialize(EngineConfig config) async {
+    if (_initialized) {
+      await applyConfig(config);
+      return;
+    }
+    if (_disposed) throw StateError('Le moteur WebView2 a déjà été arrêté.');
+
+    _config = config;
+    final version = await WebViewEnvironment.getAvailableVersion();
+    if (version == null) {
+      throw StateError(
+        'Le runtime Microsoft Edge WebView2 est absent. Installez le runtime Evergreen WebView2 puis relancez PyramidBrowser.',
+      );
+    }
+    _runtimeVersion = version;
+
+    final support = await getApplicationSupportDirectory();
+    _profileVault = WebView2ProfileVault(
+      profileDirectory: Directory(p.join(support.path, 'webview2-profile')),
+      vaultFile: File(p.join(support.path, 'webview2-profile.pvlt')),
+      masterKey: await KeyVault.masterKey(),
+    );
+    await _profileVault!.restore();
+
+    _privateRoot = Directory(p.join(support.path, 'webview2-private'));
+    if (await _privateRoot!.exists()) await _privateRoot!.delete(recursive: true);
+    await _privateRoot!.create(recursive: true);
+
+    _environment = await _createEnvironment(_profileVault!.profileDirectory.path);
+    _defaultUserAgent = await InAppWebViewController.getDefaultUserAgent();
+    _initialized = true;
+    _events.add(EngineNotice('WebView2 $version prêt · profil PyramidBrowser isolé.'));
+  }
+
+  Future<WebViewEnvironment> _createEnvironment(String userDataFolder) async {
+    await Directory(userDataFolder).create(recursive: true);
+    return WebViewEnvironment.create(
+      settings: WebViewEnvironmentSettings(
+        userDataFolder: userDataFolder,
+        allowSingleSignOnUsingOSPrimaryAccount: false,
+        exclusiveUserDataFolderAccess: true,
+        isCustomCrashReportingEnabled: true,
+        enableTrackingPrevention: true,
+        areBrowserExtensionsEnabled: false,
+        additionalBrowserArguments: [
+          '--disable-background-networking',
+          '--disable-component-update',
+          '--disable-sync',
+          '--disable-domain-reliability',
+          '--disable-breakpad',
+          '--disable-default-apps',
+          '--no-first-run',
+        ].join(' '),
+      ),
+    );
+  }
+
+  @override
+  Future<void> applyConfig(EngineConfig config) async {
+    _config = config;
+    for (final tab in _tabs.values) {
+      final controller = tab.controller;
+      if (controller != null) await _applyPageScripts(tab, controller);
+    }
+  }
+
+  @override
+  Future<void> createTab(String id, {String? url, bool secret = false, bool desktopMode = false, String? containerId}) async {
+    _ensureInitialized();
+    if (_tabs.containsKey(id)) {
+      if (url != null && url.isNotEmpty) await loadUrl(id, url);
+      return;
+    }
+
+    WebViewEnvironment? privateEnvironment;
+    Directory? privateDirectory;
+    if (secret) {
+      privateDirectory = Directory(p.join(_privateRoot!.path, 'tab-$id'));
+      await privateDirectory.create(recursive: true);
+      privateEnvironment = await _createEnvironment(privateDirectory.path);
+    }
+    _tabs[id] = _WebView2Tab(
+      id: id,
+      secret: secret,
+      desktopMode: desktopMode,
+      url: url ?? '',
+      containerId: containerId,
+      environment: privateEnvironment ?? _environment!,
+      privateEnvironment: privateEnvironment,
+      privateDirectory: privateDirectory,
+    );
+  }
+
+  @override
+  Future<void> closeTab(String id) async {
+    final tab = _tabs.remove(id);
+    if (tab == null) return;
+    try {
+      await InAppWebViewController.disposeKeepAlive(tab.keepAlive);
+    } catch (_) {
+      // Un onglet peut être fermé avant la création de sa vue native.
+    }
+    tab.controller = null;
+    if (tab.privateEnvironment != null) await tab.privateEnvironment!.dispose();
+    if (tab.privateDirectory != null && await tab.privateDirectory!.exists()) {
+      await tab.privateDirectory!.delete(recursive: true);
+    }
+    if (_activeTabId == id) _activeTabId = null;
+  }
+
+  @override
+  Future<void> selectTab(String id) async {
+    _ensureInitialized();
+    if (!_tabs.containsKey(id)) await createTab(id);
+    _activeTabId = id;
+  }
+
+  String _normalizedUrl(String url) {
+    final uri = Uri.tryParse(url);
+    if (uri == null) return url;
+    if (_config?.httpsOnly == true && uri.scheme == 'http' && uri.host.isNotEmpty) {
+      return uri.replace(scheme: 'https').toString();
+    }
+    return url;
+  }
+
+  @override
+  Future<void> loadUrl(String id, String url) async {
+    final tab = _tabs[id];
+    if (tab == null) return;
+    final normalized = _normalizedUrl(url);
+    tab.url = normalized;
+    tab.title = '';
+    final controller = tab.controller;
+    if (controller != null) {
+      await controller.loadUrl(urlRequest: URLRequest(url: WebUri(normalized)));
+    }
+    _events.add(TabChanged(id, {
+      'url': normalized,
+      'title': '',
+      'isLoading': true,
+      'progress': 0.05,
+      'canGoBack': false,
+      'canGoForward': false,
+      'isSecure': Uri.tryParse(normalized)?.scheme == 'https',
+    }));
+  }
+
+  @override
+  Future<void> goBack(String id) async {
+    final c = _tabs[id]?.controller;
+    if (c != null && await c.canGoBack()) await c.goBack();
+  }
+
+  @override
+  Future<void> goForward(String id) async {
+    final c = _tabs[id]?.controller;
+    if (c != null && await c.canGoForward()) await c.goForward();
+  }
+
+  @override
+  Future<void> reload(String id) async => _tabs[id]?.controller?.reload();
+
+  @override
+  Future<void> stop(String id) async => _tabs[id]?.controller?.stopLoading();
+
+  @override
+  Future<void> setZoom(String id, double zoom) async {
+    final tab = _tabs[id];
+    final c = tab?.controller;
+    if (tab == null || c == null) return;
+    final bounded = zoom.clamp(0.5, 3.0).toDouble();
+    if (bounded == tab.zoom) return;
+    await c.zoomBy(zoomFactor: bounded / tab.zoom, animated: false);
+    tab.zoom = bounded;
+  }
+
+  @override
+  Future<void> setDesktopMode(String id, bool enabled) async {
+    final tab = _tabs[id];
+    final c = tab?.controller;
+    if (tab == null || c == null || tab.desktopMode == enabled) return;
+    tab.desktopMode = enabled;
+    const mobileAgent = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:120.0) Gecko/20100101 Firefox/120.0 Mobile';
+    await c.setSettings(InAppWebViewSettings(userAgent: enabled ? _defaultUserAgent : mobileAgent));
+    final url = await c.getUrl();
+    if (url != null) await c.loadUrl(urlRequest: URLRequest(url: url));
+  }
+
+  @override
+  Future<void> setDarkMode(String id, bool enabled) async {
+    await _tabs[id]?.controller?.evaluateJavascript(source: PyramidScripts.dark(enabled));
+  }
+
+  @override
+  Future<FindResult> find(String id, String text, {bool forward = true}) async {
+    final c = _tabs[id]?.controller;
+    if (c == null || text.isEmpty) return const FindResult(0, 0);
+    await c.findAllAsync(find: text);
+    await c.findNext(forward: forward);
+    _events.add(FindChanged(id, 0, 0));
+    return const FindResult(0, 0);
+  }
+
+  @override
+  Future<void> clearFind(String id) async => _tabs[id]?.controller?.clearMatches();
+
+  @override
+  Future<Uint8List?> captureThumbnail(String id) async {
+    try {
+      return await _tabs[id]?.controller?.takeScreenshot();
+    } catch (_) {
+      return null;
+    }
+  }
+
+  @override
+  Future<void> clearAllData() async {
+    for (final tab in _tabs.values) {
+      final c = tab.controller;
+      if (c == null) continue;
+      try {
+        await c.clearCache();
+        await c.clearHistory();
+        await c.clearSslPreferences();
+        await c.evaluateJavascript(source: '''
+          try { localStorage.clear(); } catch (_) {}
+          try { sessionStorage.clear(); } catch (_) {}
+          try { caches.keys().then(keys => Promise.all(keys.map(key => caches.delete(key)))); } catch (_) {}
+          try { indexedDB.databases().then(dbs => dbs.forEach(db => db.name && indexedDB.deleteDatabase(db.name))); } catch (_) {}
+        ''');
+      } catch (_) {}
+    }
+    try {
+      await CookieManager.instance().deleteAllCookies();
+      await InAppWebViewController.clearAllCache(includeDiskFiles: true);
+    } catch (_) {}
+  }
+
+  @override
+  Future<void> clearSecretData() async {
+    final ids = _tabs.values.where((tab) => tab.secret).map((tab) => tab.id).toList();
+    for (final id in ids) {
+      await closeTab(id);
+    }
+    if (_privateRoot != null && await _privateRoot!.exists()) {
+      await _privateRoot!.delete(recursive: true);
+      await _privateRoot!.create(recursive: true);
+    }
+  }
+
+  @override
+  Future<String?> evaluate(String tabId, String js) async {
+    final c = _tabs[tabId]?.controller;
+    if (c == null) return null;
+    try {
+      final result = await c.evaluateJavascript(source: js);
+      if (result == null) return null;
+      return result is String ? result : jsonEncode(result);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  @override
+  Future<Uint8List?> exportPdf(String tabId) async {
+    try {
+      return await _tabs[tabId]?.controller?.createPdf();
+    } catch (_) {
+      return null;
+    }
+  }
+
+  @override
+  Future<void> openDevTools(String tabId) async {
+    final c = _tabs[tabId]?.controller;
+    if (c == null) return;
+    if (_config?.remoteDebugging != true) {
+      _events.add(const EngineNotice('Les outils développeur sont désactivés dans cette configuration.'));
+      return;
+    }
+    await c.openDevTools();
+  }
+
+  @override
+  Future<void> setSitePermission(String host, String type, String value) async {
+    _permissions['\${host.toLowerCase()}|\${type.toLowerCase()}'] = value.toLowerCase();
+  }
+
+  @override
+  Future<void> enterPip(String tabId) async {
+    await _tabs[tabId]?.controller?.closeAllMediaPresentations();
+  }
+
+  @override
+  Future<bool> pinShortcut(String title, String url) async => false;
+
+  @override
+  Widget buildView(String tabId) {
+    _ensureInitialized();
+    final tab = _tabs.putIfAbsent(
+      tabId,
+      () => _WebView2Tab(id: tabId, secret: false, desktopMode: true, url: '', environment: _environment!),
+    );
+    return _WebView2TabView(key: ValueKey<String>('webview2-$tabId'), engine: this, tab: tab);
+  }
+
+  @override
+  Future<void> setViewVisible(bool visible) async {}
+
+  @override
+  Future<void> dispose() async {
+    if (_disposed) return;
+    _disposed = true;
+    for (final id in _tabs.keys.toList()) {
+      await closeTab(id);
+    }
+    await _environment?.dispose();
+    _environment = null;
+    if (_profileVault != null) await _profileVault!.seal();
+    if (_privateRoot != null && await _privateRoot!.exists()) {
+      await _privateRoot!.delete(recursive: true);
+    }
+    await _events.close();
+    _initialized = false;
+  }
+
+  Future<void> _onWebViewCreated(_WebView2Tab tab, InAppWebViewController controller) async {
+    tab.controller = controller;
+    await _applyPageScripts(tab, controller);
+    await _refreshTab(tab);
+  }
+
+  Future<void> _applyPageScripts(_WebView2Tab tab, InAppWebViewController c) async {
+    final config = _config;
+    if (config == null) return;
+    try {
+      if (config.fingerprintScript.isNotEmpty) await c.evaluateJavascript(source: config.fingerprintScript);
+      if (config.textScale != 1.0) {
+        final scale = config.textScale.clamp(0.7, 1.8);
+        await c.evaluateJavascript(source: '''
+          document.documentElement.style.setProperty('font-size', '\${(scale * 100).round()}%', 'important');
+        ''');
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _refreshTab(_WebView2Tab tab) async {
+    final c = tab.controller;
+    if (c == null) return;
+    try {
+      final url = await c.getUrl();
+      final title = await c.getTitle();
+      tab.url = url?.toString() ?? tab.url;
+      tab.title = title ?? tab.title;
+      _events.add(TabChanged(tab.id, {
+        'url': tab.url,
+        'title': tab.title,
+        'isLoading': false,
+        'progress': 1.0,
+        'canGoBack': await c.canGoBack(),
+        'canGoForward': await c.canGoForward(),
+        'isSecure': Uri.tryParse(tab.url)?.scheme == 'https',
+      }));
+    } catch (_) {}
+  }
+
+  void _onLoadStart(_WebView2Tab tab, WebUri? url) {
+    if (url != null) tab.url = url.toString();
+    _events.add(TabChanged(tab.id, {
+      'url': tab.url,
+      'title': tab.title,
+      'isLoading': true,
+      'progress': 0.05,
+      'isSecure': Uri.tryParse(tab.url)?.scheme == 'https',
+    }));
+  }
+
+  Future<void> _onLoadStop(_WebView2Tab tab, WebUri? url) async {
+    if (url != null) tab.url = url.toString();
+    final c = tab.controller;
+    if (c != null) {
+      await _applyPageScripts(tab, c);
+      await _refreshTab(tab);
+    }
+  }
+
+  void _onProgress(_WebView2Tab tab, int progress) {
+    _events.add(TabChanged(tab.id, {
+      'url': tab.url,
+      'title': tab.title,
+      'isLoading': progress < 100,
+      'progress': progress / 100,
+      'isSecure': Uri.tryParse(tab.url)?.scheme == 'https',
+    }));
+  }
+
+  Future<void> _onTitleChanged(_WebView2Tab tab, String? title) async {
+    if (title != null) tab.title = title;
+    _events.add(TabChanged(tab.id, {'title': tab.title}));
+  }
+
+  WebResourceResponse? _intercept(_WebView2Tab tab, WebResourceRequest request) {
+    final uri = Uri.tryParse(request.url.toString());
+    if (uri == null || uri.host.isEmpty) return null;
+    final host = uri.host.toLowerCase();
+    final isPrivacyHost = _privacyBlockedHosts.any((domain) => host == domain || host.endsWith('.$domain'));
+    final rules = _config?.adblock == true ? _config?.rules : null;
+    final isRuleHost = rules?.domains.any((domain) => host == domain || host.endsWith('.$domain')) ?? false;
+    final fullUrl = uri.toString().toLowerCase();
+    final isRulePattern = rules?.patterns.any((pattern) => fullUrl.contains(pattern.toLowerCase())) ?? false;
+    if (!isPrivacyHost && !isRuleHost && !isRulePattern) return null;
+    if (_blockedNoticeHost != host) {
+      _blockedNoticeHost = host;
+      _events.add(TrackersBlocked(tabId: tab.id, originHost: host, count: 1));
+    }
+    return WebResourceResponse(
+      contentType: 'text/plain',
+      contentEncoding: 'utf-8',
+      data: Uint8List(0),
+      headers: const {'content-type': 'text/plain', 'cache-control': 'no-store'},
+      statusCode: 403,
+      reasonPhrase: 'Blocked',
+    );
+  }
+
+  bool _isNavigationBlocked(WebUri? url) {
+    if (url == null) return false;
+    final uri = Uri.tryParse(url.toString());
+    if (uri == null || uri.host.isEmpty) return false;
+    final host = uri.host.toLowerCase();
+    return _privacyBlockedHosts.any((domain) => host == domain || host.endsWith('.$domain'));
+  }
+
+  Future<PermissionResponse> _permissionResponse(PermissionRequest request) async {
+    final host = Uri.tryParse(request.origin.toString())?.host.toLowerCase() ?? '';
+    final resources = request.resources;
+    final canGrant = resources.isNotEmpty && resources.every((resource) {
+      final r = resource.toLowerCase();
+      final type = r.contains('camera')
+          ? 'camera'
+          : r.contains('microphone')
+              ? 'microphone'
+              : r.contains('geolocation')
+                  ? 'geolocation'
+                  : r;
+      return _permissions['$host|$type'] == 'allow';
+    });
+    return PermissionResponse(
+      resources: resources,
+      action: canGrant ? PermissionResponseAction.GRANT : PermissionResponseAction.DENY,
+    );
+  }
+
+  void _ensureInitialized() {
+    if (!_initialized || _disposed || _environment == null) {
+      throw StateError('Le moteur WebView2 n’est pas initialisé.');
+    }
+  }
+}
+
+class _WebView2Tab {
+  final String id;
+  final bool secret;
+  final InAppWebViewKeepAlive keepAlive = InAppWebViewKeepAlive();
+  final WebViewEnvironment environment;
+  final WebViewEnvironment? privateEnvironment;
+  final Directory? privateDirectory;
+  final String? containerId;
+  bool desktopMode;
+  String url;
+  String title = '';
+  double zoom = 1.0;
+  InAppWebViewController? controller;
+
+  _WebView2Tab({
+    required this.id,
+    required this.secret,
+    required this.desktopMode,
+    required this.url,
+    this.containerId,
+    required this.environment,
+    this.privateEnvironment,
+    this.privateDirectory,
+  });
+}
+
+class _WebView2TabView extends StatelessWidget {
+  final WebView2WindowsEngine engine;
+  final _WebView2Tab tab;
+
+  const _WebView2TabView({super.key, required this.engine, required this.tab});
+
+  @override
+  Widget build(BuildContext context) {
+    return InAppWebView(
+      key: ValueKey<String>('webview2-native-\${tab.id}'),
+      webViewEnvironment: tab.environment,
+      keepAlive: tab.keepAlive,
+      initialUrlRequest: tab.url.isEmpty ? null : URLRequest(url: WebUri(tab.url)),
+      initialSettings: InAppWebViewSettings(
+        javaScriptEnabled: true,
+        isInspectable: false,
+        reputationCheckingRequired: false,
+        useShouldInterceptRequest: true,
+        useShouldOverrideUrlLoading: true,
+        supportMultipleWindows: false,
+        javaScriptCanOpenWindowsAutomatically: false,
+        mediaPlaybackRequiresUserGesture: false,
+        allowFileAccess: false,
+        allowContentAccess: false,
+        allowFileAccessFromFileURLs: false,
+        allowUniversalAccessFromFileURLs: false,
+        mixedContentMode: MixedContentMode.MIXED_CONTENT_NEVER_ALLOW,
+        cacheEnabled: true,
+        supportZoom: true,
+      ),
+      onWebViewCreated: (controller) => unawaited(engine._onWebViewCreated(tab, controller)),
+      onLoadStart: (controller, url) => engine._onLoadStart(tab, url),
+      onLoadStop: (controller, url) => unawaited(engine._onLoadStop(tab, url)),
+      onProgressChanged: (controller, progress) => engine._onProgress(tab, progress),
+      onTitleChanged: (controller, title) => unawaited(engine._onTitleChanged(tab, title)),
+      onUpdateVisitedHistory: (controller, url, isReload) {
+        if (url != null) {
+          tab.url = url.toString();
+          unawaited(engine._refreshTab(tab));
+        }
+      },
+      onPermissionRequest: (controller, request) => engine._permissionResponse(request),
+      shouldInterceptRequest: (controller, request) async => engine._intercept(tab, request),
+      shouldOverrideUrlLoading: (controller, action) async {
+        if (engine._isNavigationBlocked(action.request.url)) {
+          engine._events.add(TrackersBlocked(
+            tabId: tab.id,
+            originHost: Uri.tryParse(action.request.url?.toString() ?? '')?.host,
+            count: 1,
+          ));
+          return NavigationActionPolicy.CANCEL;
+        }
+        return NavigationActionPolicy.ALLOW;
+      },
+      onEnterFullscreen: (controller) => engine._events.add(FullscreenChanged(tab.id, true)),
+      onExitFullscreen: (controller) => engine._events.add(FullscreenChanged(tab.id, false)),
+      onDownloadStartRequest: (controller, request) {
+        engine._events.add(DownloadRequested(
+          tabId: tab.id,
+          url: request.url.toString(),
+          fileName: request.suggestedFilename,
+          mimeType: request.mimeType,
+          contentLength: request.contentLength ?? -1,
+        ));
+      },
+    );
+  }
+}
+
+class _WindowsExtensionApi implements ExtensionApi {
+  @override
+  bool get supportsXpi => false;
+
+  @override
+  List<String> get importExtensions => const [];
+
+  @override
+  Future<List<ExtensionInfo>> list() async => const [];
+
+  @override
+  Future<void> installFromUrl(String url) async {
+    throw UnsupportedError('Les extensions XPI Gecko ne sont pas compatibles avec WebView2.');
+  }
+
+  @override
+  Future<void> installFromFile(String path) async {
+    throw UnsupportedError('Les extensions XPI Gecko ne sont pas compatibles avec WebView2.');
+  }
+
+  @override
+  Future<void> setEnabled(String id, bool enabled) async {
+    throw UnsupportedError('Les extensions natives WebView2 sont désactivées.');
+  }
+
+  @override
+  Future<void> uninstall(String id) async {
+    throw UnsupportedError('Les extensions natives WebView2 sont désactivées.');
+  }
+
+  @override
+  Future<PopupHandle?> openPopup(String id) async => null;
+}
