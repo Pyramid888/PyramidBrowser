@@ -81,13 +81,13 @@ class AppServices {
     final key = await KeyVault.masterKey();
     final db = await AppDatabase.open(key, profile: profile);
     final cipher = FieldCipher.create(key);
-    final downloadRepo = DownloadRepository(db);
+    final downloadRepo = DownloadRepository(db, cipher);
     final downloads = DownloadsNotifier(downloadRepo);
     await downloads.load();
     return AppServices._(
       profile, prefs, db, cipher, BookmarkRepository(db, cipher), HistoryRepository(db, cipher), downloadRepo, StatsRepository(db),
       PasswordRepository(db, cipher), AutofillRepository(db, cipher), CollectionRepository(db, cipher), NoteRepository(db, cipher),
-      WebAppRepository(db), PermissionRepository(db), adblock, engine, downloads, PageTools(engine, prefs), tts, ProfileManager(prefs),
+      WebAppRepository(db, cipher), PermissionRepository(db, cipher), adblock, engine, downloads, PageTools(engine, prefs), tts, ProfileManager(prefs),
     );
   }
 
@@ -96,7 +96,9 @@ class AppServices {
     final prefs = await SharedPreferences.getInstance();
     final profile = ProfileManager(prefs).active;
     final skey = profile == 'default' ? 'settings' : 'settings_$profile';
-    final settings = BrowserSettings.decode(prefs.getString(skey));
+    final storedSettings = prefs.getString(skey);
+    final settingsCipher = FieldCipher.create(await KeyVault.masterKey());
+    final settings = BrowserSettings.decode(storedSettings == null ? null : settingsCipher.decrypt(storedSettings));
     await I18n.load(I18n.resolve(settings.str('uiLang', 'system'), _systemLang()));
     status?.call('Ouverture de la base chiffrée…');
     status?.call('Chargement des listes de blocage…');
@@ -155,7 +157,8 @@ class AppServices {
     await ProfileManager(old.prefs).setActive(profile);
     final next = await _build(profile, old.engine, old.adblock, old.prefs, old.tts);
     _instance = next;
-    final s = BrowserSettings.decode(next.prefs.getString(next.key('settings')));
+    final storedSettings = next.prefs.getString(next.key('settings'));
+    final s = BrowserSettings.decode(storedSettings == null ? null : next.cipher.decrypt(storedSettings));
     await I18n.load(I18n.resolve(s.str('uiLang', 'system'), _systemLang()));
     await old.engine.applyConfig(buildConfig(s, old.adblock));
     await _applyStoredPermissions(next);
