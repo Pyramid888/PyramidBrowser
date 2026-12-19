@@ -52,6 +52,9 @@ class GoogleAccountService {
     }
 
     await _initializeMobile();
+    final restored = await _restoreMobile();
+    if (restored != null) return restored;
+
     final account = await GoogleSignIn.instance.authenticate();
     final authorization = await account.authorizationClient.authorizeScopes(
       const [driveScope],
@@ -65,7 +68,27 @@ class GoogleAccountService {
 
   static Future<GoogleAccountSession?> restore() async {
     if (Platform.isWindows) return _refreshWindows();
+    if (Platform.isAndroid || Platform.isIOS) {
+      await _initializeMobile();
+      return _restoreMobile();
+    }
     return null;
+  }
+
+  static Future<GoogleAccountSession?> _restoreMobile() async {
+    final attempt = GoogleSignIn.instance.attemptLightweightAuthentication();
+    if (attempt == null) return null;
+    final account = await attempt;
+    if (account == null) return null;
+    final authorization = await account.authorizationClient.authorizationForScopes(
+      const [driveScope],
+    );
+    if (authorization == null) return null;
+    return GoogleAccountSession(
+      accessToken: authorization.accessToken,
+      email: account.email,
+      displayName: account.displayName ?? account.email,
+    );
   }
 
   static Future<void> signOut() async {
