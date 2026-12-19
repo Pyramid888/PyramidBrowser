@@ -1,14 +1,12 @@
 import 'dart:convert';
-import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
 import 'package:encrypt/encrypt.dart' as enc;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 /// Gère la clé maître (stockée dans flutter_secure_storage) et le chiffrement
-/// AES-256-GCM des champs sensibles. Sur Android/iOS la base est entièrement
-/// chiffrée par SQLCipher, donc [fieldEncryption] est faux ; sous Windows
-/// (winsqlite3, sans SQLCipher) chaque champ sensible est chiffré individuellement.
+/// AES-256-GCM des champs sensibles. La base mobile utilise en plus SQLCipher ;
+/// sous Windows, les champs sensibles sont chiffrés individuellement.
 class KeyVault {
   static const _storage = FlutterSecureStorage(
     aOptions: AndroidOptions(encryptedSharedPreferences: true),
@@ -42,8 +40,6 @@ class FieldCipher {
   FieldCipher._(this.enabled, this._enc);
 
   factory FieldCipher.create(Uint8List key) {
-    final on = Platform.isWindows;
-    if (!on) return FieldCipher._(false, null);
     return FieldCipher._(true, enc.Encrypter(enc.AES(enc.Key(key), mode: enc.AESMode.gcm)));
   }
 
