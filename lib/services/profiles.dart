@@ -38,6 +38,6 @@ class ProfileManager {
 
   Future<void> remove(String id) async {
     final all = list().where((p) => p.id != 'default' && p.id != id).toList();
-    await prefs.setString('profiles', jsonEncode([for (final p in all) {'id': p.id, 'name': p.name, 'color': p.color}]));
+    await prefs.setString('profiles', cipher.encrypt(jsonEncode([for (final p in all) {'id': p.id, 'name': p.name, 'color': p.color}])));
   }
 }
