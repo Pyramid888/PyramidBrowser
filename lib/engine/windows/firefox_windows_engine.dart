@@ -138,6 +138,16 @@ void _startGeckoHidden(
   final envName = 'MOZ_REMOTE_ALLOW_SYSTEM_ACCESS'.toNativeUtf16();
   final envValue = '1'.toNativeUtf16();
   final envWasSet = _setEnvironmentVariableW(envName, envValue) != 0;
+  if (!envWasSet) {
+    free(envName);
+    free(envValue);
+    free(application);
+    free(commandLine);
+    free(currentDirectory);
+    calloc.free(startup);
+    calloc.free(process);
+    throw Exception('Impossible de configurer MOZ_REMOTE_ALLOW_SYSTEM_ACCESS pour Gecko.');
+  }
   try {
     final created = _createProcessW(
       application.cast<Uint16>(),
