@@ -33,6 +33,8 @@ class WebView2ProfileVault {
   Future<void> restore() async {
     if (await _directoryHasFiles(profileDirectory)) {
       await seal();
+    } else if (await profileDirectory.exists()) {
+      await profileDirectory.delete(recursive: true);
     }
 
     if (await vaultFile.exists()) {
