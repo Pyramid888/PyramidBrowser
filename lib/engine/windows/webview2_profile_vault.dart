@@ -82,14 +82,10 @@ class WebView2ProfileVault {
       if (entity is! File) continue;
       final relative = p.relative(entity.path, from: profileDirectory.path);
       if (_isTransient(relative)) continue;
-      try {
-        final data = await entity.readAsBytes();
-        final name = relative.split(p.separator).join('/');
-        archive.addFile(ArchiveFile(name, data.length, data));
-        fileCount++;
-      } on FileSystemException {
-        // Les fichiers encore verrouillés par le runtime sont ignorés.
-      }
+      final data = await entity.readAsBytes();
+      final name = relative.split(p.separator).join('/');
+      archive.addFile(ArchiveFile(name, data.length, data));
+      fileCount++;
     }
 
     if (fileCount > 0) {
@@ -146,6 +142,20 @@ class WebView2ProfileVault {
     if (transientDirectories.any(normalized.startsWith)) return true;
 
     final parts = normalized.split('/');
+    const transientSegments = {
+      'Cache',
+      'Cache_Data',
+      'Code Cache',
+      'GPUCache',
+      'GrShaderCache',
+      'ShaderCache',
+      'DawnCache',
+      'Crashpad',
+      'Crash Reports',
+      'BrowserMetrics',
+    };
+    if (parts.any(transientSegments.contains)) return true;
+
     final name = parts.isEmpty ? normalized : parts.last;
     return name.endsWith('.lock') ||
         name.endsWith('.tmp') ||
