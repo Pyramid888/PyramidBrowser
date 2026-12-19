@@ -3,7 +3,6 @@ import 'dart:ui' show ImageFilter;
 import 'package:flutter/material.dart' hide Text;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../core/theme.dart';
 import '../../core/utils.dart';
 import '../../services/i18n.dart';
 import '../../state/browser_notifier.dart';
@@ -20,7 +19,7 @@ Future<void> showMenuPanel(BuildContext context, WidgetRef ref) {
     barrierLabel: tr('Fermer le menu'),
     barrierColor: Colors.black.withOpacity(0.24),
     transitionDuration: const Duration(milliseconds: 220),
-    pageBuilder: (context, animation, secondaryAnimation) => const _MenuPanel(),
+    pageBuilder: (routeContext, animation, secondaryAnimation) => _MenuPanel(parentContext: context, parentRef: ref),
     transitionBuilder: (context, animation, secondaryAnimation, child) {
       final curved = CurvedAnimation(parent: animation, curve: Curves.easeOutCubic);
       return FadeTransition(
@@ -38,7 +37,10 @@ Future<void> showMenuPanel(BuildContext context, WidgetRef ref) {
 }
 
 class _MenuPanel extends ConsumerWidget {
-  const _MenuPanel();
+  final BuildContext parentContext;
+  final WidgetRef parentRef;
+
+  const _MenuPanel({required this.parentContext, required this.parentRef});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -142,7 +144,7 @@ class _MenuPanel extends ConsumerWidget {
                                   icon: const Icon(Icons.share_outlined),
                                   onPressed: () {
                                     Navigator.of(context).pop();
-                                    MobileActions.run(context, ref, 'share');
+                                    MobileActions.run(parentContext, parentRef, 'share');
                                   },
                                 ),
                               ],
@@ -188,7 +190,7 @@ class _MenuPanel extends ConsumerWidget {
                                         color: colors.onSurface.withOpacity(0.13),
                                       ),
                                     ),
-                                  _MenuRow(def: kActions[id]!),
+                                  _MenuRow(def: kActions[id]!, actionContext: parentContext, actionRef: parentRef),
                                 ],
                               );
                             },
@@ -202,7 +204,7 @@ class _MenuPanel extends ConsumerWidget {
                             label: Text(tr('Personnaliser')),
                             onPressed: () {
                               Navigator.of(context).pop();
-                              Navigator.of(context).push(
+                              Navigator.of(parentContext).push(
                                 MaterialPageRoute<void>(
                                   builder: (_) => const ToolbarEditorPage(),
                                 ),
@@ -225,8 +227,10 @@ class _MenuPanel extends ConsumerWidget {
 
 class _MenuRow extends ConsumerWidget {
   final ActionDef def;
+  final BuildContext actionContext;
+  final WidgetRef actionRef;
 
-  const _MenuRow({required this.def});
+  const _MenuRow({required this.def, required this.actionContext, required this.actionRef});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -260,7 +264,7 @@ class _MenuRow extends ConsumerWidget {
             onTap: enabled
                 ? () async {
                     Navigator.of(context).pop();
-                    await MobileActions.run(context, ref, def.id);
+                    await MobileActions.run(actionContext, actionRef, def.id);
                   }
                 : null,
           ),
