@@ -50,7 +50,7 @@ class _MenuPanel extends ConsumerWidget {
     final colors = Theme.of(context).colorScheme;
     final items = settings.menuItems.where(kActions.containsKey).toList();
     final width = (MediaQuery.sizeOf(context).width * 0.76).clamp(220.0, 330.0).toDouble();
-    final height = (MediaQuery.sizeOf(context).height * 0.83).clamp(360.0, 720.0).toDouble();
+    final height = (MediaQuery.sizeOf(context).height * 0.78).clamp(260.0, 720.0).toDouble();
 
     final panelGradient = secret
         ? const LinearGradient(
