@@ -87,14 +87,15 @@ class AppServices {
     return AppServices._(
       profile, prefs, db, cipher, BookmarkRepository(db, cipher), HistoryRepository(db, cipher), downloadRepo, StatsRepository(db),
       PasswordRepository(db, cipher), AutofillRepository(db, cipher), CollectionRepository(db, cipher), NoteRepository(db, cipher),
-      WebAppRepository(db, cipher), PermissionRepository(db, cipher), adblock, engine, downloads, PageTools(engine, prefs), tts, ProfileManager(prefs),
+      WebAppRepository(db, cipher), PermissionRepository(db, cipher), adblock, engine, downloads, PageTools(engine, prefs, cipher), tts, ProfileManager(prefs, cipher),
     );
   }
 
   static Future<void> bootstrap({void Function(String)? status}) async {
     status?.call('Chargement des préférences…');
     final prefs = await SharedPreferences.getInstance();
-    final profile = ProfileManager(prefs).active;
+    final bootstrapCipher = FieldCipher.create(await KeyVault.masterKey());
+    final profile = ProfileManager(prefs, bootstrapCipher).active;
     final skey = profile == 'default' ? 'settings' : 'settings_$profile';
     final storedSettings = prefs.getString(skey);
     final settingsCipher = FieldCipher.create(await KeyVault.masterKey());
@@ -154,7 +155,7 @@ class AppServices {
   static Future<void> switchProfile(String profile) async {
     final old = _instance!;
     await engineReady;
-    await ProfileManager(old.prefs).setActive(profile);
+    await ProfileManager(old.prefs, old.cipher).setActive(profile);
     final next = await _build(profile, old.engine, old.adblock, old.prefs, old.tts);
     _instance = next;
     final storedSettings = next.prefs.getString(next.key('settings'));
