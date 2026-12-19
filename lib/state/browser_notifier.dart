@@ -9,6 +9,7 @@ import '../data/models.dart';
 import '../engine/browser_engine_controller.dart';
 import '../services/i18n.dart';
 import 'providers.dart';
+import 'services.dart';
 
 const Object _k = Object();
 
@@ -76,6 +77,7 @@ class BrowserNotifier extends StateNotifier<BrowserState> {
   BrowserEngineController get _engine => ref.read(engineProvider);
 
   Future<void> start({String? launchUrl}) async {
+    await AppServices.engineReady;
     await _sub?.cancel();
     _sleepTimer?.cancel();
     _mediaTimer?.cancel();
