@@ -70,7 +70,7 @@ class SyncService {
 
   Future<bool> init() async {
     final pass = await savedPassphrase(profile);
-    if (pass == null || pass.isEmpty || server.trim().isEmpty) return false;
+    if (pass == null || pass.isEmpty || (driveVault == null && server.trim().isEmpty)) return false;
     final salt = utf8.encode('pyramid-sync-v1');
     final kd = pc.PBKDF2KeyDerivator(pc.HMac(pc.SHA256Digest(), 64))..init(pc.Pbkdf2Parameters(Uint8List.fromList(salt), 120000, 32));
     _key = kd.process(Uint8List.fromList(utf8.encode(pass)));
