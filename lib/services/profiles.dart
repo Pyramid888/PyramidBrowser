@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../data/cipher.dart';
 
 class ProfileInfo {
   final String id;
@@ -11,12 +12,13 @@ class ProfileInfo {
 /// Profils locaux : base de données, réglages et conteneurs de cookies séparés.
 class ProfileManager {
   final SharedPreferences prefs;
-  ProfileManager(this.prefs);
+  final FieldCipher cipher;
+  ProfileManager(this.prefs, this.cipher);
 
   List<ProfileInfo> list() {
     final out = <ProfileInfo>[const ProfileInfo('default', 'Personnel', 0xFF6B3FE0)];
     try {
-      for (final p in (jsonDecode(prefs.getString('profiles') ?? '[]') as List)) {
+      for (final p in (jsonDecode(cipher.decrypt(prefs.getString('profiles') ?? '[]')) as List)) {
         final m = p as Map<String, dynamic>;
         out.add(ProfileInfo(m['id'] as String, m['name'] as String, (m['color'] as num).toInt()));
       }
@@ -30,7 +32,7 @@ class ProfileManager {
   Future<ProfileInfo> add(String name, int color) async {
     final id = 'p${DateTime.now().millisecondsSinceEpoch}';
     final all = list().where((p) => p.id != 'default').toList()..add(ProfileInfo(id, name, color));
-    await prefs.setString('profiles', jsonEncode([for (final p in all) {'id': p.id, 'name': p.name, 'color': p.color}]));
+    await prefs.setString('profiles', cipher.encrypt(jsonEncode([for (final p in all) {'id': p.id, 'name': p.name, 'color': p.color}])));
     return ProfileInfo(id, name, color);
   }
 
