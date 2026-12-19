@@ -7,6 +7,7 @@ import 'package:encrypt/encrypt.dart' as enc;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
 import 'package:pointycastle/export.dart' as pc;
+import 'google_account.dart';
 import '../data/extra_repositories.dart';
 import '../data/repositories.dart';
 
@@ -18,11 +19,12 @@ class SyncService {
   final String token;
   final String device;
   final String profile;
+  final GoogleDriveVault? driveVault;
   late Uint8List _key;
   late String _uid;
   bool _ready = false;
 
-  SyncService({required this.server, required this.token, required this.device, required this.profile});
+  SyncService({required this.server, required this.token, required this.device, required this.profile, this.driveVault});
 
   Uri _u(String path) => Uri.parse('${server.trim().replaceAll(RegExp(r'/+$'), '')}$path');
   Map<String, String> get _h => {if (token.isNotEmpty) 'Authorization': 'Bearer $token', 'X-Device': device};
@@ -40,6 +42,26 @@ class SyncService {
     _cached = s;
     _cachedKey = key;
     return s;
+  }
+
+  static Future<SyncService?> obtainGoogle({required String accessToken, required String device, required String profile}) async {
+    final pass = await savedPassphrase(profile) ?? '';
+    if (pass.isEmpty || accessToken.isEmpty) return null;
+    final passHash = sha1.convert(utf8.encode(pass)).toString();
+    final tokenHash = sha1.convert(utf8.encode(accessToken)).toString();
+    final key = 'google-drive|' + device + '|' + profile + '|' + passHash + '|' + tokenHash;
+    if (_cached != null && _cachedKey == key) return _cached;
+    final service = SyncService(
+      server: '',
+      token: '',
+      device: device,
+      profile: profile,
+      driveVault: GoogleDriveVault(accessToken),
+    );
+    if (!await service.init()) return null;
+    _cached = service;
+    _cachedKey = key;
+    return service;
   }
 
   static Future<String?> savedPassphrase(String profile) => _storage.read(key: 'sync_pass_$profile');
@@ -77,9 +99,16 @@ class SyncService {
   // ------------------------------------------------------------------ coffre (favoris, mots de passe, notes, onglets)
   Future<Map<String, dynamic>?> pull() async {
     if (!_ready) return null;
+    if (driveVault != null) {
+      final encrypted = await driveVault!.readEncrypted();
+      if (encrypted == null) return null;
+      final plain = _decrypt(encrypted);
+      if (plain == null) throw Exception('Phrase secrète incorrecte ou données corrompues.');
+      return jsonDecode(plain) as Map<String, dynamic>;
+    }
     final r = await http.get(_u('/v1/vault/$_uid'), headers: _h).timeout(const Duration(seconds: 20));
     if (r.statusCode == 404) return null;
-    if (r.statusCode != 200) throw Exception('Serveur : HTTP ${r.statusCode}');
+    if (r.statusCode != 200) throw Exception('Serveur : HTTP ' + r.statusCode.toString());
     final plain = _decrypt(r.body);
     if (plain == null) throw Exception('Phrase secrète incorrecte ou données corrompues.');
     return jsonDecode(plain) as Map<String, dynamic>;
@@ -87,8 +116,13 @@ class SyncService {
 
   Future<void> push(Map<String, dynamic> data) async {
     if (!_ready) return;
-    final r = await http.put(_u('/v1/vault/$_uid'), headers: _h, body: _encrypt(jsonEncode(data))).timeout(const Duration(seconds: 30));
-    if (r.statusCode != 200 && r.statusCode != 204) throw Exception('Serveur : HTTP ${r.statusCode}');
+    final encrypted = _encrypt(jsonEncode(data));
+    if (driveVault != null) {
+      await driveVault!.writeEncrypted(encrypted);
+      return;
+    }
+    final r = await http.put(_u('/v1/vault/$_uid'), headers: _h, body: encrypted).timeout(const Duration(seconds: 30));
+    if (r.statusCode != 200 && r.statusCode != 204) throw Exception('Serveur : HTTP ' + r.statusCode.toString());
   }
 
   /// Fusionne les données locales avec celles du serveur (union, le plus récent l'emporte) puis renvoie le résultat.
