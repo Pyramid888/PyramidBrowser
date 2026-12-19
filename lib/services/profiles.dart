@@ -26,8 +26,8 @@ class ProfileManager {
     return out;
   }
 
-  String get active => prefs.getString('active_profile') ?? 'default';
-  Future<void> setActive(String id) => prefs.setString('active_profile', id);
+  String get active => cipher.decrypt(prefs.getString('active_profile') ?? 'default');
+  Future<void> setActive(String id) => prefs.setString('active_profile', cipher.encrypt(id));
 
   Future<ProfileInfo> add(String name, int color) async {
     final id = 'p${DateTime.now().millisecondsSinceEpoch}';
