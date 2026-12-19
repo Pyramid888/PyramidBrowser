@@ -194,6 +194,11 @@ class PyramidVaultPreferences implements SharedPreferences {
   @override
   Future<bool> commit() async => true;
 
+  void dispose() {
+    _cache.clear();
+    _cipher.dispose();
+  }
+
   @override
   Future<void> reload() async {
     await _raw.reload();
