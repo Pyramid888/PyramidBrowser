@@ -86,14 +86,6 @@ jobs:
       - name: Generate missing Flutter platform scaffolding
         run: flutter create --org com.pyramid --project-name pyramid_browser --platforms=android,ios,windows .
 
-      - name: Ensure NuGet CLI is available
-        shell: pwsh
-        run: |
-          if (!(Get-Command nuget -ErrorAction SilentlyContinue)) {
-            choco install nuget.commandline --yes --no-progress
-          }
-          nuget help | Select-Object -First 2
-
       - name: Set up Python for application icons
         uses: actions/setup-python@v5
         with:
