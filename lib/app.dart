@@ -11,6 +11,7 @@ import 'services/i18n.dart';
 import 'state/browser_notifier.dart';
 import 'state/providers.dart';
 import 'state/services.dart';
+import 'data/pyramid_vault.dart';
 import 'ui/desktop/desktop_shell.dart';
 import 'ui/mobile/mobile_shell.dart';
 import 'ui/shared/common.dart';
@@ -29,54 +30,239 @@ class PyramidApp extends StatefulWidget {
 
 class _PyramidAppState extends State<PyramidApp> {
   final ValueNotifier<String> _status = ValueNotifier<String>('Démarrage…');
+  final TextEditingController _passphrase = TextEditingController();
+  final TextEditingController _confirmation = TextEditingController();
+
+  bool _checkingVault = true;
+  bool _vaultExists = false;
+  bool _busy = false;
   bool _ready = false;
+  int _sessionEpoch = 0;
   Object? _error;
 
   @override
   void initState() {
     super.initState();
-    _boot();
+    _checkVault();
+  }
+
+  Future<void> _checkVault() async {
+    try {
+      final exists = await PyramidVault.hasExistingVault();
+      if (!mounted) return;
+      setState(() {
+        _vaultExists = exists;
+        _checkingVault = false;
+      });
+      if (PyramidVault.isUnlocked) await _boot();
+    } catch (error) {
+      if (mounted) {
+        setState(() {
+          _checkingVault = false;
+          _error = error;
+        });
+      }
+    }
+  }
+
+  Future<void> _unlockOrCreate() async {
+    if (_busy) return;
+    final password = _passphrase.text;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      if (_vaultExists) {
+        await PyramidVault.unlock(password);
+      } else {
+        if (password != _confirmation.text) {
+          throw const PyramidVaultException('Les deux phrases secrètes ne correspondent pas.');
+        }
+        await PyramidVault.create(password);
+        _vaultExists = true;
+      }
+      _passphrase.clear();
+      _confirmation.clear();
+      await _boot();
+    } catch (error) {
+      await PyramidVault.lock();
+      if (mounted) setState(() => _error = error);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
   Future<void> _boot() async {
-    setState(() {
-      _error = null;
-      _ready = false;
-    });
     try {
-      await AppServices.bootstrap(status: (s) => _status.value = s);
-      if (mounted) setState(() => _ready = true);
-    } catch (e) {
-      if (mounted) setState(() => _error = e);
+      await AppServices.bootstrap(status: (message) => _status.value = message);
+      if (mounted) {
+        setState(() {
+          _ready = true;
+          _error = null;
+        });
+      }
+    } catch (error) {
+      try {
+        await AppServices.shutdown();
+      } catch (_) {}
+      await PyramidVault.lock();
+      if (mounted) {
+        setState(() {
+          _ready = false;
+          _error = error;
+        });
+      }
     }
+  }
+
+  void _onVaultLocked() {
+    if (!mounted) return;
+    setState(() {
+      _ready = false;
+      _vaultExists = true;
+      _checkingVault = false;
+      _error = null;
+      _sessionEpoch++;
+    });
+    _passphrase.clear();
+    _confirmation.clear();
+  }
+
+  @override
+  void dispose() {
+    _passphrase.dispose();
+    _confirmation.dispose();
+    _status.dispose();
+    super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    if (_ready) return const _ReadyApp();
+    final theme = ThemeData(
+      colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF6B3FE0)),
+      useMaterial3: true,
+    );
+    final darkTheme = ThemeData(
+      colorScheme: ColorScheme.fromSeed(
+        seedColor: const Color(0xFF6B3FE0),
+        brightness: Brightness.dark,
+      ),
+      useMaterial3: true,
+    );
+
+    if (_ready) {
+      return ProviderScope(
+        key: ValueKey<int>(_sessionEpoch),
+        child: _ReadyApp(onVaultLocked: _onVaultLocked),
+      );
+    }
+
     return MaterialApp(
       debugShowCheckedModeBanner: false,
-      theme: isDesktopPlatform ? desktopTheme(Brightness.light) : mobileTheme(Brightness.light),
-      darkTheme: isDesktopPlatform ? desktopTheme(Brightness.dark) : mobileTheme(Brightness.dark),
+      theme: theme,
+      darkTheme: darkTheme,
       home: Scaffold(
-        body: Center(
-          child: Padding(
-            padding: const EdgeInsets.all(32),
-            child: Column(mainAxisSize: MainAxisSize.min, children: [
-              const PyramidLogo(size: 84),
-              const SizedBox(height: 18),
-              const Text('PyramidBrowser', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w700)),
-              const SizedBox(height: 28),
-              if (_error == null) ...[
-                const CircularProgressIndicator(),
-                const SizedBox(height: 18),
-                ValueListenableBuilder<String>(valueListenable: _status, builder: (_, v, __) => Text(v, textAlign: TextAlign.center)),
-              ] else ...[
-                Text('Impossible de démarrer : $_error', textAlign: TextAlign.center),
-                const SizedBox(height: 16),
-                FilledButton(onPressed: _boot, child: const Text('Réessayer')),
-              ],
-            ]),
+        body: SafeArea(
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 430),
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(28),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const Center(child: PyramidLogo(size: 84)),
+                    const SizedBox(height: 18),
+                    const Text(
+                      'PyramidBrowser',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(fontSize: 26, fontWeight: FontWeight.w700),
+                    ),
+                    const SizedBox(height: 8),
+                    const Text(
+                      'PyramidVault',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
+                    ),
+                    const SizedBox(height: 12),
+                    Text(
+                      _vaultExists
+                          ? 'Déverrouillez votre coffre pour accéder aux profils, favoris, mots de passe et sessions.'
+                          : 'Créez une phrase secrète pour protéger les données locales de PyramidBrowser.',
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: 22),
+                    if (_checkingVault) ...[
+                      const Center(child: CircularProgressIndicator()),
+                      const SizedBox(height: 10),
+                      const Text('Vérification du coffre…', textAlign: TextAlign.center),
+                    ] else ...[
+                      TextField(
+                        controller: _passphrase,
+                        obscureText: true,
+                        autocorrect: false,
+                        enableSuggestions: false,
+                        textInputAction: _vaultExists ? TextInputAction.done : TextInputAction.next,
+                        onSubmitted: (_) {
+                          if (_vaultExists) _unlockOrCreate();
+                        },
+                        decoration: const InputDecoration(
+                          labelText: 'Phrase secrète',
+                          border: OutlineInputBorder(),
+                          prefixIcon: Icon(Icons.lock_outline),
+                        ),
+                      ),
+                      if (!_vaultExists) ...[
+                        const SizedBox(height: 12),
+                        TextField(
+                          controller: _confirmation,
+                          obscureText: true,
+                          autocorrect: false,
+                          enableSuggestions: false,
+                          textInputAction: TextInputAction.done,
+                          onSubmitted: (_) => _unlockOrCreate(),
+                          decoration: const InputDecoration(
+                            labelText: 'Confirmer la phrase secrète',
+                            border: OutlineInputBorder(),
+                            prefixIcon: Icon(Icons.lock_reset),
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        const Text(
+                          'Utilisez au moins 12 caractères. La phrase secrète n’est pas enregistrée. Si vous la perdez, les données du coffre ne pourront pas être récupérées.',
+                          style: TextStyle(fontSize: 12),
+                        ),
+                      ],
+                      if (_error != null) ...[
+                        const SizedBox(height: 14),
+                        Text(
+                          '$_error',
+                          style: TextStyle(color: Theme.of(context).colorScheme.error),
+                          textAlign: TextAlign.center,
+                        ),
+                      ],
+                      const SizedBox(height: 20),
+                      FilledButton.icon(
+                        onPressed: _busy ? null : _unlockOrCreate,
+                        icon: _busy
+                            ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                            : Icon(_vaultExists ? Icons.lock_open : Icons.security),
+                        label: Text(_vaultExists ? 'Déverrouiller' : 'Créer le coffre'),
+                      ),
+                      if (_busy) ...[
+                        const SizedBox(height: 12),
+                        ValueListenableBuilder<String>(
+                          valueListenable: _status,
+                          builder: (_, value, __) => Text(value, textAlign: TextAlign.center),
+                        ),
+                      ],
+                    ],
+                  ],
+                ),
+              ),
+            ),
           ),
         ),
       ),
@@ -85,7 +271,8 @@ class _PyramidAppState extends State<PyramidApp> {
 }
 
 class _ReadyApp extends ConsumerStatefulWidget {
-  const _ReadyApp();
+  final VoidCallback onVaultLocked;
+  const _ReadyApp({required this.onVaultLocked});
   @override
   ConsumerState<_ReadyApp> createState() => _ReadyAppState();
 }
@@ -96,6 +283,7 @@ class _ReadyAppState extends ConsumerState<_ReadyApp> with WidgetsBindingObserve
   Timer? _dropTimer;
   bool _engineLoading = true;
   bool _closing = false;
+  bool _locking = false;
   Object? _engineError;
 
   @override
@@ -143,12 +331,29 @@ class _ReadyAppState extends ConsumerState<_ReadyApp> with WidgetsBindingObserve
   Future<void> _closeWindowsApp() async {
     try {
       await ref.read(browserProvider.notifier).flushSession();
-    } catch (_) {}
-    try {
       await AppServices.shutdown();
+      await PyramidVault.lock();
     } finally {
       await windowManager.setPreventClose(false);
       await windowManager.destroy();
+    }
+  }
+
+  Future<void> _lockForBackground() async {
+    if (_locking || _closing || !mounted) return;
+    _locking = true;
+    try {
+      await ref.read(browserProvider.notifier).flushSession();
+      await AppServices.shutdown();
+      await PyramidVault.lock();
+      if (mounted) widget.onVaultLocked();
+    } catch (error) {
+      if (mounted) {
+        ref.read(toastProvider.notifier).state =
+            'PyramidVault n’a pas pu se verrouiller correctement : $error';
+      }
+    } finally {
+      _locking = false;
     }
   }
 
@@ -193,7 +398,7 @@ class _ReadyAppState extends ConsumerState<_ReadyApp> with WidgetsBindingObserve
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.paused) {
-      unawaited(ref.read(browserProvider.notifier).flushSession());
+      unawaited(_lockForBackground());
     }
     if (state == AppLifecycleState.paused && isMobilePlatform) {
       // Le Mode Secret se reverrouille quand l'application passe en arrière-plan.
