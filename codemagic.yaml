@@ -108,43 +108,15 @@ workflows:
       - name: Préparer le projet Flutter
         script: |
           flutter create --org com.pyramid --project-name pyramid_browser --platforms=android,ios,windows .
+          if (-not (Get-Command nuget -ErrorAction SilentlyContinue)) {
+            choco install nuget.commandline --yes --no-progress
+          }
           python -m pip install --disable-pip-version-check Pillow
           python scripts/generate_platform_icons.py
           flutter pub get
           dart run build_runner build --delete-conflicting-outputs
       - name: Compiler l'application Windows
         script: flutter build windows --release
-      - name: Include private Gecko runtime in Windows app
-        script: |
-          $releaseDir = (Resolve-Path "build/windows/x64/runner/Release").Path
-          $geckoDir = Join-Path $releaseDir "gecko"
-          $setupPath = Join-Path $env:TEMP "pyramid-gecko-setup.exe"
-          if ($geckoDir -match '\s') {
-            throw "Gecko staging path must not contain spaces: $geckoDir"
-          }
-          New-Item -ItemType Directory -Force $geckoDir | Out-Null
-          Invoke-WebRequest -Uri "https://download.mozilla.org/?product=firefox-latest-ssl&os=win64&lang=fr" -OutFile $setupPath
-          if (!(Test-Path $setupPath) -or (Get-Item $setupPath).Length -lt 10000000) {
-            throw "Mozilla Gecko runtime download is incomplete."
-          }
-          $arguments = @(
-            "/S",
-            "/InstallDirectoryPath=$geckoDir",
-            "/TaskbarShortcut=false",
-            "/DesktopShortcut=false",
-            "/StartMenuShortcut=false",
-            "/MaintenanceService=false",
-            "/PreventRebootRequired=true"
-          )
-          $installer = Start-Process -FilePath $setupPath -ArgumentList $arguments -Wait -PassThru
-          if ($installer.ExitCode -ne 0) {
-            throw "Gecko installation failed with exit code $($installer.ExitCode)."
-          }
-          foreach ($requiredFile in @("firefox.exe", "xul.dll", "omni.ja")) {
-            if (!(Test-Path (Join-Path $geckoDir $requiredFile))) {
-              throw "Bundled Gecko runtime is missing $requiredFile."
-            }
-          }
       - name: Archiver le dossier de l'application
         script: |
           Compress-Archive -Path build\windows\x64\runner\Release\* -DestinationPath build\windows\PyramidBrowser-windows-x64.zip -Force
