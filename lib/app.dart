@@ -330,7 +330,7 @@ class _ReadyAppState extends ConsumerState<_ReadyApp> with WidgetsBindingObserve
 
   Future<void> _closeWindowsApp() async {
     try {
-      await ref.read(browserProvider.notifier).flushSession();
+      await ref.read(browserProvider.notifier).prepareForVaultLock();
       await AppServices.shutdown();
       await PyramidVault.lock();
     } finally {
