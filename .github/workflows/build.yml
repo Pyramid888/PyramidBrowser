@@ -277,6 +277,40 @@ jobs:
       - name: Build Windows release
         run: flutter build windows --release
 
+      - name: Bundle private Gecko runtime
+        shell: pwsh
+        run: |
+          $releaseDir = (Resolve-Path "build/windows/x64/runner/Release").Path
+          $geckoDir = Join-Path $releaseDir "gecko"
+          $setupPath = Join-Path $env:RUNNER_TEMP "pyramid-gecko-setup.exe"
+          if ($geckoDir -match '\s') {
+            throw "Gecko staging path must not contain spaces because of Mozilla's installer argument parser: $geckoDir"
+          }
+          New-Item -ItemType Directory -Force $geckoDir | Out-Null
+          Invoke-WebRequest -Uri "https://download.mozilla.org/?product=firefox-latest-ssl&os=win64&lang=fr" -OutFile $setupPath
+          if (!(Test-Path $setupPath) -or (Get-Item $setupPath).Length -lt 10000000) {
+            throw "Mozilla Gecko runtime installer download is incomplete."
+          }
+          $arguments = @(
+            "/S",
+            "/InstallDirectoryPath=$geckoDir",
+            "/TaskbarShortcut=false",
+            "/DesktopShortcut=false",
+            "/StartMenuShortcut=false",
+            "/MaintenanceService=false",
+            "/PreventRebootRequired=true"
+          )
+          $installer = Start-Process -FilePath $setupPath -ArgumentList $arguments -Wait -PassThru
+          if ($installer.ExitCode -ne 0) {
+            throw "Mozilla Gecko runtime installation failed with exit code $($installer.ExitCode)."
+          }
+          foreach ($requiredFile in @("firefox.exe", "xul.dll", "omni.ja")) {
+            if (!(Test-Path (Join-Path $geckoDir $requiredFile))) {
+              throw "Bundled Gecko runtime is missing $requiredFile."
+            }
+          }
+          Get-ChildItem $geckoDir -File | Measure-Object -Property Length -Sum | Format-List
+
       - name: Package Windows application
         shell: pwsh
         run: |
