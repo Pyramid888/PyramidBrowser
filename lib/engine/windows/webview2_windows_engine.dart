@@ -10,6 +10,7 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
 import '../../data/cipher.dart';
+import '../../data/pyramid_vault.dart';
 import '../../data/models.dart';
 import '../../services/scripts.dart';
 import 'browser_engine_controller.dart';
