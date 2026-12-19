@@ -105,6 +105,15 @@ class BrowserNotifier extends StateNotifier<BrowserState> {
     _saveTimer = Timer(const Duration(seconds: 2), _saveSession);
   }
 
+  Future<void> prepareForVaultLock() async {
+    await flushSession();
+    _sleepTimer?.cancel();
+    _mediaTimer?.cancel();
+    _saveTimer?.cancel();
+    await _sub?.cancel();
+    _sub = null;
+  }
+
   Future<void> flushSession() async {
     _saveTimer?.cancel();
     await _saveSession();
