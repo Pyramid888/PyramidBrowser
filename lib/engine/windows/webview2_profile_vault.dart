@@ -109,6 +109,8 @@ class WebView2ProfileVault {
       await temporary.writeAsBytes(payload, flush: true);
       if (await vaultFile.exists()) await vaultFile.delete();
       await temporary.rename(vaultFile.path);
+    } else if (await vaultFile.exists()) {
+      await vaultFile.delete();
     }
 
     await profileDirectory.delete(recursive: true);
