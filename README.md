@@ -36,7 +36,7 @@ Si `flutter create` génère des `*.gradle.kts` côté Android, supprimez-les (l
 | Onglets | ouvrir/fermer/réorganiser (glisser), épingler, couper le son, rouvrir un onglet fermé, restauration de session | ✔ | ✔ | ✔ |
 | | groupes colorés nommés et repliables | ✔ | ✔ | ✔ |
 | | onglets verticaux | — | — | ✔ |
-| | écran partagé (deux pages côte à côte) | ✔ | ✔ | ✘ (non exposé par le shell bureau actuel) |
+| | écran partagé (deux pages côte à côte) | ✔ | ✔ | ✔ |
 | | onglets en veille (libère la RAM, minuterie réglable) | ✔ | ✔ | ✔ |
 | | conteneurs multi-comptes par onglet, profils locaux séparés | ✔ | ✔ (conteneurs : iOS 17+) | ✔ |
 | Interface | barre d'adresse + barre d'outils en bas, menu en grille, barre d'outils et menus **personnalisables** (mobile et PC) | ✔ | ✔ | ✔ (PC) |
@@ -45,7 +45,7 @@ Si `flutter create` génère des `*.gradle.kts` côté Android, supprimez-les (l
 | | applications web installables (mode application + raccourci) | ✔ | liste interne | ✔ (raccourci `.lnk`) |
 | Lecture | mode Lecteur (Mozilla Readability, police/taille/largeur/fond), lecture à voix haute, masquage manuel d'éléments (mémorisé par site) | ✔ | ✔ | ✔ |
 | | mode sombre forcé intelligent, assistant vidéo (gestes luminosité/volume/avance/vitesse) | ✔ | ✔ | sombre ✔ / gestes tactiles |
-| | Picture-in-Picture | fenêtre flottante | ✔ | à valider sur WebView2 |
+| | Picture-in-Picture | fenêtre flottante | ✔ | ✔ (pages HTML5 compatibles) |
 | | traduction de page (serveur LibreTranslate auto-hébergé, détection de langue, proposition automatique) | ✔ | ✔ | ✔ |
 | | recherche visuelle (texte sélectionné, images → TinEye/Yandex/Bing/Lens) | ✔ | ✔ | ✔ |
 | | collections locales (liens, extraits, images) | ✔ | ✔ | ✔ |
