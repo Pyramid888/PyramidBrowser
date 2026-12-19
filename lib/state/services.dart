@@ -44,8 +44,10 @@ class AppServices {
       this.downloads, this.pageTools, this.tts, this.profiles);
 
   static AppServices? _instance;
+  static Future<void>? _engineInitialization;
   static AppServices get instance => _instance!;
   static bool get ready => _instance != null;
+  static Future<void> get engineReady => _engineInitialization ?? Future<void>.error(StateError('Le moteur du navigateur n’a pas été initialisé.'));
 
   String key(String k) => profileId == 'default' ? k : '${k}_$profileId';
 
@@ -100,17 +102,30 @@ class AppServices {
     final sub = engine.events.listen((e) {
       if (e is EngineNotice) status?.call(e.message);
     });
-    status?.call('Démarrage du moteur ${engine.name}…');
-    await engine.initialize(buildConfig(settings, adblock));
-    await sub.cancel();
     final tts = TtsService();
     _instance = await _build(profile, engine, adblock, prefs, tts);
-    await _applyStoredPermissions(_instance!);
+    status?.call('Interface prête · démarrage de ${engine.name}…');
+    _engineInitialization = _initializeEngine(engine, buildConfig(settings, adblock), sub, _instance!);
+  }
+
+  static Future<void> _initializeEngine(
+    BrowserEngineController engine,
+    EngineConfig config,
+    StreamSubscription<EngineEvent> subscription,
+    AppServices services,
+  ) async {
+    try {
+      await engine.initialize(config);
+      await _applyStoredPermissions(services);
+    } finally {
+      await subscription.cancel();
+    }
   }
 
   /// Bascule vers un autre profil (autre base, autres réglages, autres cookies) sans redémarrer le moteur.
   static Future<void> switchProfile(String profile) async {
     final old = _instance!;
+    await engineReady;
     await ProfileManager(old.prefs).setActive(profile);
     final next = await _build(profile, old.engine, old.adblock, old.prefs, old.tts);
     _instance = next;
