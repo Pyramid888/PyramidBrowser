@@ -7,7 +7,7 @@ import os
 import re
 from pathlib import Path
 
-COMPILE_SDK = 36
+COMPILE_SDK = 37
 PUB_CACHE = Path(os.environ.get("PUB_CACHE", Path.home() / ".pub-cache")).expanduser()
 HOSTED_PACKAGES = PUB_CACHE / "hosted" / "pub.dev"
 DECLARATION = re.compile(r"^(\s*)compileSdk(?:Version)?\b.*$")
@@ -52,13 +52,13 @@ def main() -> None:
         if gradle_file in file_picker_files:
             updated = gradle_file.read_text(encoding="utf-8")
             file_picker_patched = bool(
-                re.search(r"^\s*compileSdk\s*=\s*36\s*$", updated, re.MULTILINE)
+                re.search(r"^\s*compileSdk\s*=\s*37\s*$", updated, re.MULTILINE)
             )
 
     if not file_picker_patched:
         details = "\n".join(str(path) for path in file_picker_files)
         raise RuntimeError(
-            "Could not set file_picker's Android compileSdk to 36. Checked:\n" + details
+            "Could not set file_picker's Android compileSdk to 37. Checked:\n" + details
         )
 
     print(f"Android plugin compileSdk set to {COMPILE_SDK}.")
