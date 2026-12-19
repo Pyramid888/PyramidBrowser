@@ -17,6 +17,150 @@ import '../browser_engine_controller.dart';
 import 'gecko_provisioner.dart';
 import 'marionette.dart';
 
+final class _StartupInfoW extends Struct {
+  @Uint32()
+  external int cb;
+  external Pointer<Uint16> lpReserved;
+  external Pointer<Uint16> lpDesktop;
+  external Pointer<Uint16> lpTitle;
+  @Uint32()
+  external int dwX;
+  @Uint32()
+  external int dwY;
+  @Uint32()
+  external int dwXSize;
+  @Uint32()
+  external int dwYSize;
+  @Uint32()
+  external int dwXCountChars;
+  @Uint32()
+  external int dwYCountChars;
+  @Uint32()
+  external int dwFillAttribute;
+  @Uint32()
+  external int dwFlags;
+  @Uint16()
+  external int wShowWindow;
+  @Uint16()
+  external int cbReserved2;
+  external Pointer<Uint8> lpReserved2;
+  external Pointer<Void> hStdInput;
+  external Pointer<Void> hStdOutput;
+  external Pointer<Void> hStdError;
+}
+
+final class _ProcessInformation extends Struct {
+  external Pointer<Void> hProcess;
+  external Pointer<Void> hThread;
+  @Uint32()
+  external int dwProcessId;
+  @Uint32()
+  external int dwThreadId;
+}
+
+typedef _CreateProcessWNative = Int32 Function(
+  Pointer<Uint16>,
+  Pointer<Uint16>,
+  Pointer<Void>,
+  Pointer<Void>,
+  Int32,
+  Uint32,
+  Pointer<Void>,
+  Pointer<Uint16>,
+  Pointer<_StartupInfoW>,
+  Pointer<_ProcessInformation>,
+);
+typedef _CreateProcessWDart = int Function(
+  Pointer<Uint16>,
+  Pointer<Uint16>,
+  Pointer<Void>,
+  Pointer<Void>,
+  int,
+  int,
+  Pointer<Void>,
+  Pointer<Uint16>,
+  Pointer<_StartupInfoW>,
+  Pointer<_ProcessInformation>,
+);
+
+final _CreateProcessWDart _createProcessW = DynamicLibrary.open('kernel32.dll')
+    .lookupFunction<_CreateProcessWNative, _CreateProcessWDart>('CreateProcessW');
+
+String _quoteWindowsArgument(String value) {
+  if (value.isNotEmpty && !value.contains(RegExp(r'[\s"]'))) return value;
+  const slash = '\\';
+  final result = StringBuffer('"');
+  var backslashes = 0;
+  for (final character in value.split('')) {
+    if (character == slash) {
+      backslashes++;
+    } else if (character == '"') {
+      result
+        ..write(slash * (backslashes * 2 + 1))
+        ..write('"');
+      backslashes = 0;
+    } else {
+      if (backslashes > 0) {
+        result.write(slash * backslashes);
+        backslashes = 0;
+      }
+      result.write(character);
+    }
+  }
+  if (backslashes > 0) result.write(slash * (backslashes * 2));
+  result.write('"');
+  return result.toString();
+}
+
+void _startGeckoHidden(
+  String executable,
+  List<String> arguments,
+  void Function(int, Pointer<Void>) onStarted,
+) {
+  final application = executable.toNativeUtf16();
+  final commandLine = <String>[executable, ...arguments]
+      .map(_quoteWindowsArgument)
+      .join(' ')
+      .toNativeUtf16();
+  final currentDirectory = p.dirname(executable).toNativeUtf16();
+  final startup = calloc<_StartupInfoW>();
+  final process = calloc<_ProcessInformation>();
+  startup.ref
+    ..cb = sizeOf<_StartupInfoW>()
+    ..dwFlags = 0x00000001
+    ..wShowWindow = SW_HIDE;
+
+  try {
+    final created = _createProcessW(
+      application,
+      commandLine,
+      Pointer<Void>.fromAddress(0),
+      Pointer<Void>.fromAddress(0),
+      0,
+      0,
+      Pointer<Void>.fromAddress(0),
+      currentDirectory,
+      startup,
+      process,
+    );
+    if (created == 0) {
+      throw Exception(
+        'Impossible de démarrer le moteur Gecko (erreur Windows ' +
+            GetLastError().toString() +
+            ').',
+      );
+    }
+    CloseHandle(process.ref.hThread);
+    onStarted(process.ref.dwProcessId, process.ref.hProcess);
+  } finally {
+    free(application);
+    free(commandLine);
+    free(currentDirectory);
+    calloc.free(startup);
+    calloc.free(process);
+  }
+}
+
 int _enumPid = 0;
 int _enumFound = 0;
 
@@ -45,7 +189,8 @@ const int _secretContainer = 99;
 class FirefoxWindowsEngine implements BrowserEngineController {
   final StreamController<EngineEvent> _ctrl = StreamController<EngineEvent>.broadcast();
   late final _FirefoxExtensions _ext = _FirefoxExtensions(this);
-  Process? _proc;
+  Pointer<Void>? _geckoProcessHandle;
+  int _geckoProcessId = 0;
   MarionetteClient? _m;
   Timer? _pollTimer;
   HttpServer? _server;
@@ -137,13 +282,14 @@ const t = [...gBrowser.tabs].find(x => x.getAttribute('pyr-id') === id);
     await File(p.join(profile.path, 'user.js')).writeAsString(_userJs(config, dl?.path ?? support.path));
     await _startShieldServer(config);
 
-    _proc = await Process.start(
+    _startGeckoHidden(
       exe,
       ['-no-remote', '-new-instance', '-profile', profile.path, '-marionette', '-remote-allow-system-access', 'about:blank'],
-      mode: ProcessStartMode.normal,
+      (pid, handle) {
+        _geckoProcessId = pid;
+        _geckoProcessHandle = handle;
+      },
     );
-    _proc!.stdout.listen((_) {});
-    _proc!.stderr.listen((_) {});
     final m = MarionetteClient();
     await m.connect(timeout: const Duration(seconds: 20));
     _m = m;
@@ -684,7 +830,16 @@ return 1;''', [host, t, value]);
       await _m?.send('Marionette:Quit', {'flags': ['eForceQuit']});
     } catch (_) {}
     await _m?.close();
-    _proc?.kill();
+    final processHandle = _geckoProcessHandle;
+    if (processHandle != null && processHandle.address != 0) {
+      try {
+        TerminateProcess(processHandle, 0);
+        WaitForSingleObject(processHandle, 3000);
+      } catch (_) {}
+      CloseHandle(processHandle);
+      _geckoProcessHandle = null;
+      _geckoProcessId = 0;
+    }
     await _server?.close(force: true);
     await _ctrl.close();
   }
