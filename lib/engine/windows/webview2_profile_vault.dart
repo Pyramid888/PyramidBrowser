@@ -104,7 +104,7 @@ class WebView2ProfileVault {
       ];
 
       await vaultFile.parent.create(recursive: true);
-      final temporary = File('\${vaultFile.path}.tmp');
+      final temporary = File('${vaultFile.path}.tmp');
       if (await temporary.exists()) await temporary.delete();
       await temporary.writeAsBytes(payload, flush: true);
       if (await vaultFile.exists()) await vaultFile.delete();
