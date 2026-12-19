@@ -185,15 +185,18 @@ class WebAppItem {
 
 class WebAppRepository {
   final AppDatabase db;
-  WebAppRepository(this.db);
+  final FieldCipher c;
+  WebAppRepository(this.db, this.c);
 
-  Future<List<WebAppItem>> all() async => (await db.select(db.webAppRows).get()).map((r) => WebAppItem(r.id, r.name, r.url)).toList();
+  Future<List<WebAppItem>> all() async => (await db.select(db.webAppRows).get())
+      .map((r) => WebAppItem(r.id, c.decrypt(r.name), c.decrypt(r.url)))
+      .toList();
 
   Future<void> add(String name, String url) async {
     for (final a in await all()) {
       if (a.url == url) return;
     }
-    await db.into(db.webAppRows).insert(WebAppRowsCompanion.insert(name: name, url: url, createdAt: DateTime.now()));
+    await db.into(db.webAppRows).insert(WebAppRowsCompanion.insert(name: c.encrypt(name), url: c.encrypt(url), createdAt: DateTime.now()));
   }
 
   Future<void> delete(int id) => (db.delete(db.webAppRows)..where((t) => t.id.equals(id))).go();
@@ -208,20 +211,40 @@ class SitePermission {
 
 class PermissionRepository {
   final AppDatabase db;
-  PermissionRepository(this.db);
+  final FieldCipher c;
+  PermissionRepository(this.db, this.c);
 
   Future<List<SitePermission>> all() async =>
-      (await db.select(db.sitePermRows).get()).map((r) => SitePermission(r.host, r.type, r.value)).toList()
+      (await db.select(db.sitePermRows).get())
+          .map((r) => SitePermission(c.decrypt(r.host), c.decrypt(r.type), c.decrypt(r.value)))
+          .toList()
         ..sort((a, b) => a.host.compareTo(b.host));
 
   Future<void> set(String host, String type, String value) async {
-    if (value == 'ask') {
-      await (db.delete(db.sitePermRows)..where((t) => t.host.equals(host) & t.type.equals(type))).go();
-    } else {
-      await db.into(db.sitePermRows).insertOnConflictUpdate(SitePermRowsCompanion.insert(host: host, type: type, value: value));
+    final rows = await db.select(db.sitePermRows).get();
+    for (final row in rows) {
+      if (c.decrypt(row.host) == host && c.decrypt(row.type) == type) {
+        await (db.delete(db.sitePermRows)
+              ..where((t) => t.host.equals(row.host) & t.type.equals(row.type)))
+            .go();
+      }
+    }
+    if (value != 'ask') {
+      await db.into(db.sitePermRows).insert(SitePermRowsCompanion.insert(
+            host: c.encrypt(host),
+            type: c.encrypt(type),
+            value: c.encrypt(value),
+          ));
     }
   }
 
-  Future<void> clearHost(String host) => (db.delete(db.sitePermRows)..where((t) => t.host.equals(host))).go();
+  Future<void> clearHost(String host) async {
+    final rows = await db.select(db.sitePermRows).get();
+    for (final row in rows) {
+      if (c.decrypt(row.host) == host) {
+        await (db.delete(db.sitePermRows)..where((t) => t.host.equals(row.host))).go();
+      }
+    }
+  }
   Future<void> clearAll() => db.delete(db.sitePermRows).go();
 }
