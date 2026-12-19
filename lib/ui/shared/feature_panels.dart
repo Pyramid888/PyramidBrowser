@@ -581,7 +581,7 @@ class _SyncPanelState extends ConsumerState<SyncPanel> {
       final session = await GoogleAccountService.signIn();
       if (!mounted) return;
       setState(() => _googleSession = session);
-      await ref.read(settingsProvider.notifier).put('googleAccountEmail', session.email);
+      ref.read(settingsProvider.notifier).put('googleAccountEmail', session.email);
       final sync = await SyncService.obtainGoogle(
         accessToken: session.accessToken,
         device: _device.text.trim().isEmpty ? SyncService.defaultDeviceName() : _device.text.trim(),
