@@ -86,6 +86,14 @@ jobs:
       - name: Generate missing Flutter platform scaffolding
         run: flutter create --org com.pyramid --project-name pyramid_browser --platforms=android,ios,windows .
 
+      - name: Ensure NuGet CLI is available
+        shell: pwsh
+        run: |
+          if (!(Get-Command nuget -ErrorAction SilentlyContinue)) {
+            choco install nuget.commandline --yes --no-progress
+          }
+          nuget help | Select-Object -First 2
+
       - name: Set up Python for application icons
         uses: actions/setup-python@v5
         with:
@@ -214,40 +222,6 @@ jobs:
       - name: Build Windows release
         run: flutter build windows --release
 
-      - name: Bundle private Gecko runtime
-        shell: pwsh
-        run: |
-          $releaseDir = (Resolve-Path "build/windows/x64/runner/Release").Path
-          $geckoDir = Join-Path $releaseDir "gecko"
-          $setupPath = Join-Path $env:RUNNER_TEMP "pyramid-gecko-setup.exe"
-          if ($geckoDir -match '\s') {
-            throw "Gecko staging path must not contain spaces because of Mozilla's installer argument parser: $geckoDir"
-          }
-          New-Item -ItemType Directory -Force $geckoDir | Out-Null
-          Invoke-WebRequest -Uri "https://download.mozilla.org/?product=firefox-latest-ssl&os=win64&lang=fr" -OutFile $setupPath
-          if (!(Test-Path $setupPath) -or (Get-Item $setupPath).Length -lt 10000000) {
-            throw "Mozilla Gecko runtime installer download is incomplete."
-          }
-          $arguments = @(
-            "/S",
-            "/InstallDirectoryPath=$geckoDir",
-            "/TaskbarShortcut=false",
-            "/DesktopShortcut=false",
-            "/StartMenuShortcut=false",
-            "/MaintenanceService=false",
-            "/PreventRebootRequired=true"
-          )
-          $installer = Start-Process -FilePath $setupPath -ArgumentList $arguments -Wait -PassThru
-          if ($installer.ExitCode -ne 0) {
-            throw "Mozilla Gecko runtime installation failed with exit code $($installer.ExitCode)."
-          }
-          foreach ($requiredFile in @("firefox.exe", "xul.dll", "omni.ja")) {
-            if (!(Test-Path (Join-Path $geckoDir $requiredFile))) {
-              throw "Bundled Gecko runtime is missing $requiredFile."
-            }
-          }
-          Get-ChildItem $geckoDir -File | Measure-Object -Property Length -Sum | Format-List
-
       - name: Package Windows application
         shell: pwsh
         run: |
@@ -300,3 +274,62 @@ jobs:
           path: build/windows/installer/PyramidBrowser-Setup-1.0.2.exe
           if-no-files-found: error
           retention-days: 30
+
+  ios-ipa:
+    name: iOS unsigned IPA
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Generate missing Flutter iOS scaffolding
+        run: flutter create --org com.pyramid --project-name pyramid_browser --platforms=ios .
+
+      - name: Set up Python for application icons
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Apply supplied PyramidBrowser logo to iOS app icon
+        run: |
+          python -m pip install --disable-pip-version-check Pillow
+          python scripts/generate_platform_icons.py
+
+      - name: Resolve dependencies
+        run: flutter pub get
+
+      - name: Generate Drift database code
+        run: dart run build_runner build --delete-conflicting-outputs
+
+      - name: Build unsigned iOS application
+        run: flutter build ios --release --no-codesign
+
+      - name: Package unsigned IPA
+        shell: bash
+        run: |
+          APP_PATH="build/ios/iphoneos/Runner.app"
+          IPA_DIR="build/ios/ipa"
+          if [ ! -d "$APP_PATH" ]; then
+            echo "The iOS application bundle was not generated."
+            exit 1
+          fi
+          mkdir -p "$IPA_DIR/Payload"
+          ditto "$APP_PATH" "$IPA_DIR/Payload/Runner.app"
+          cd "$IPA_DIR"
+          /usr/bin/zip -qry PyramidBrowser-unsigned.ipa Payload
+          test -s PyramidBrowser-unsigned.ipa
+
+      - name: Upload unsigned IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: PyramidBrowser-iOS-Unsigned-IPA
+          path: build/ios/ipa/PyramidBrowser-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 14
