@@ -105,6 +105,11 @@ class BrowserNotifier extends StateNotifier<BrowserState> {
     _saveTimer = Timer(const Duration(seconds: 2), _saveSession);
   }
 
+  Future<void> flushSession() async {
+    _saveTimer?.cancel();
+    await _saveSession();
+  }
+
   Future<void> _saveSession() async {
     final s = ref.read(servicesProvider);
     final tabs = state.tabs.where((t) => !t.isSecret && !t.appMode).toList();
