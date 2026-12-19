@@ -246,7 +246,7 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
   }
 
   Widget _content(TabState? tab, bool overlay) {
-    if (tab == null) return const Center(child: CircularProgressIndicator());
+    if (tab == null) return const HomeView(desktop: true);
     if (tab.showHome) return HomeView(desktop: true, key: ValueKey('home-${tab.id}'));
     if (tab.sleeping) {
       return Center(
