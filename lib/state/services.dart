@@ -105,7 +105,7 @@ class AppServices {
     final profile = ProfileManager(prefs, bootstrapCipher).active;
     final skey = profile == 'default' ? 'settings' : 'settings_$profile';
     final storedSettings = prefs.getString(skey);
-    final settings = BrowserSettings.decode(storedSettings == null ? null : settingsCipher.decrypt(storedSettings));
+    final settings = BrowserSettings.decode(storedSettings == null ? null : bootstrapCipher.decrypt(storedSettings));
     await I18n.load(I18n.resolve(settings.str('uiLang', 'system'), _systemLang()));
     status?.call('Ouverture de la base chiffrée…');
     status?.call('Chargement des listes de blocage…');
