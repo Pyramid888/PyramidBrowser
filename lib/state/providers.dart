@@ -29,11 +29,16 @@ final profileManagerProvider = Provider<ProfileManager>((ref) => ref.watch(servi
 
 class SettingsNotifier extends StateNotifier<BrowserSettings> {
   final AppServices s;
-  SettingsNotifier(this.s) : super(BrowserSettings.decode(s.prefs.getString(s.key('settings'))));
+  SettingsNotifier(this.s) : super(_decodeSettings(s));
+
+  static BrowserSettings _decodeSettings(AppServices services) {
+    final stored = services.prefs.getString(services.key('settings'));
+    return BrowserSettings.decode(stored == null ? null : services.cipher.decrypt(stored));
+  }
 
   void update(BrowserSettings Function(BrowserSettings) f) {
     state = f(state);
-    s.prefs.setString(s.key('settings'), state.encode());
+    s.prefs.setString(s.key('settings'), s.cipher.encrypt(state.encode()));
     unawaited(s.engine.applyConfig(AppServices.buildConfig(state, s.adblock)));
   }
 
