@@ -46,9 +46,12 @@ class AppServices {
 
   static AppServices? _instance;
   static Future<void>? _engineInitialization;
+  static BrowserEngineController? _pendingEngine;
+  static EngineConfig? _pendingEngineConfig;
+  static StreamSubscription<EngineEvent>? _pendingEngineEvents;
   static AppServices get instance => _instance!;
   static bool get ready => _instance != null;
-  static Future<void> get engineReady => _engineInitialization ?? Future<void>.error(StateError('Le moteur du navigateur n’a pas été initialisé.'));
+  static Future<void> get engineReady => startEngine();
 
   String key(String k) => profileId == 'default' ? k : '${k}_$profileId';
 
@@ -105,8 +108,30 @@ class AppServices {
     });
     final tts = TtsService();
     _instance = await _build(profile, engine, adblock, prefs, tts);
-    status?.call('Interface prête · démarrage de ${engine.name}…');
-    _engineInitialization = _initializeEngine(engine, buildConfig(settings, adblock), sub, _instance!);
+    status?.call('Interface prête · le moteur ${engine.name} démarrera après le premier affichage.');
+    _pendingEngine = engine;
+    _pendingEngineConfig = buildConfig(settings, adblock);
+    _pendingEngineEvents = sub;
+  }
+
+  static Future<void> startEngine() {
+    final existing = _engineInitialization;
+    if (existing != null) return existing;
+
+    final engine = _pendingEngine;
+    final config = _pendingEngineConfig;
+    final events = _pendingEngineEvents;
+    final services = _instance;
+    if (engine == null || config == null || events == null || services == null) {
+      return Future<void>.error(StateError('Le moteur du navigateur n’est pas prêt à être démarré.'));
+    }
+
+    _pendingEngine = null;
+    _pendingEngineConfig = null;
+    _pendingEngineEvents = null;
+    final initialization = _initializeEngine(engine, config, events, services);
+    _engineInitialization = initialization;
+    return initialization;
   }
 
   static Future<void> _initializeEngine(
