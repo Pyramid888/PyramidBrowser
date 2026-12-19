@@ -1,0 +1,158 @@
+import 'dart:convert';
+import 'dart:io';
+import 'dart:math';
+import 'dart:typed_data';
+
+import 'package:archive/archive.dart';
+import 'package:crypto/crypto.dart';
+import 'package:encrypt/encrypt.dart' as enc;
+import 'package:path/path.dart' as p;
+
+class WebView2ProfileVault {
+  final Directory profileDirectory;
+  final File vaultFile;
+  final Uint8List masterKey;
+  final Random _random = Random.secure();
+
+  WebView2ProfileVault({
+    required this.profileDirectory,
+    required this.vaultFile,
+    required this.masterKey,
+  });
+
+  Uint8List get _encryptionKey {
+    final digest = Hmac(sha256, masterKey)
+        .convert(utf8.encode('pyramidbrowser-webview2-profile-vault-v1'));
+    return Uint8List.fromList(digest.bytes);
+  }
+
+  enc.Encrypter get _encrypter => enc.Encrypter(
+        enc.AES(enc.Key(_encryptionKey), mode: enc.AESMode.gcm),
+      );
+
+  Future<void> restore() async {
+    if (await _directoryHasFiles(profileDirectory)) {
+      await seal();
+    }
+
+    if (await vaultFile.exists()) {
+      final bytes = await vaultFile.readAsBytes();
+      if (bytes.length < 17 || ascii.decode(bytes.sublist(0, 5), allowInvalid: true) != 'PVLT1') {
+        throw const FormatException('Le coffre de profil WebView2 est invalide.');
+      }
+      final iv = enc.IV(Uint8List.fromList(bytes.sublist(5, 17)));
+      final encrypted = enc.Encrypted(Uint8List.fromList(bytes.sublist(17)));
+      final clear = _encrypter.decryptBytes(encrypted, iv: iv);
+      final archive = ZipDecoder().decodeBytes(clear, verify: true);
+
+      if (await profileDirectory.exists()) {
+        await profileDirectory.delete(recursive: true);
+      }
+      await profileDirectory.create(recursive: true);
+      for (final entry in archive) {
+        if (!entry.isFile) continue;
+        final name = entry.name.replaceAll('\\', '/');
+        if (name.startsWith('/') || name.split('/').contains('..')) {
+          throw const FormatException('Le coffre WebView2 contient un chemin non valide.');
+        }
+        final destination = p.normalize(p.join(profileDirectory.path, name));
+        if (!p.isWithin(profileDirectory.path, destination)) {
+          throw const FormatException('Le coffre WebView2 contient un chemin hors profil.');
+        }
+        final file = File(destination);
+        await file.parent.create(recursive: true);
+        final data = entry.content;
+        if (data is List<int>) {
+          await file.writeAsBytes(data, flush: true);
+        } else {
+          throw const FormatException('Un fichier du coffre WebView2 ne peut pas être décodé.');
+        }
+      }
+    } else {
+      await profileDirectory.create(recursive: true);
+    }
+  }
+
+  Future<void> seal() async {
+    if (!await profileDirectory.exists()) return;
+    final archive = Archive();
+    var fileCount = 0;
+
+    await for (final entity in profileDirectory.list(recursive: true, followLinks: false)) {
+      if (entity is! File) continue;
+      final relative = p.relative(entity.path, from: profileDirectory.path);
+      if (_isTransient(relative)) continue;
+      try {
+        final data = await entity.readAsBytes();
+        final name = relative.split(p.separator).join('/');
+        archive.addFile(ArchiveFile(name, data.length, data));
+        fileCount++;
+      } on FileSystemException {
+        // Les fichiers encore verrouillés par le runtime sont ignorés.
+      }
+    }
+
+    if (fileCount > 0) {
+      final zipBytes = ZipEncoder().encode(archive);
+      if (zipBytes == null || zipBytes.isEmpty) {
+        throw StateError('Impossible de compresser le profil WebView2.');
+      }
+      final iv = enc.IV(Uint8List.fromList(
+        List<int>.generate(12, (_) => _random.nextInt(256)),
+      ));
+      final encrypted = _encrypter.encryptBytes(zipBytes, iv: iv);
+      final payload = <int>[
+        ...ascii.encode('PVLT1'),
+        ...iv.bytes,
+        ...encrypted.bytes,
+      ];
+
+      await vaultFile.parent.create(recursive: true);
+      final temporary = File('\${vaultFile.path}.tmp');
+      if (await temporary.exists()) await temporary.delete();
+      await temporary.writeAsBytes(payload, flush: true);
+      if (await vaultFile.exists()) await vaultFile.delete();
+      await temporary.rename(vaultFile.path);
+    }
+
+    await profileDirectory.delete(recursive: true);
+  }
+
+  Future<bool> _directoryHasFiles(Directory directory) async {
+    if (!await directory.exists()) return false;
+    await for (final entity in directory.list(recursive: true, followLinks: false)) {
+      if (entity is File && !_isTransient(p.relative(entity.path, from: directory.path))) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  bool _isTransient(String relativePath) {
+    final normalized = relativePath.replaceAll('\\', '/');
+    const transientDirectories = {
+      'Cache/',
+      'Code Cache/',
+      'GPUCache/',
+      'GrShaderCache/',
+      'ShaderCache/',
+      'DawnCache/',
+      'Crashpad/',
+      'Crash Reports/',
+      'BrowserMetrics/',
+      'Service Worker/CacheStorage/',
+      'WebStorage/CacheStorage/',
+    };
+    if (transientDirectories.any(normalized.startsWith)) return true;
+
+    final parts = normalized.split('/');
+    final name = parts.isEmpty ? normalized : parts.last;
+    return name.endsWith('.lock') ||
+        name.endsWith('.tmp') ||
+        name == 'SingletonLock' ||
+        name == 'SingletonCookie' ||
+        name == 'SingletonSocket' ||
+        name == 'DevToolsActivePort' ||
+        name == 'LOCK';
+  }
+}
