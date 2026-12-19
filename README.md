@@ -1,6 +1,6 @@
 # PyramidBrowser
 
-Navigateur axé sur la vie privée : **Android** (GeckoView), **iOS** (WKWebView), **Windows** (Gecko / Firefox piloté).
+Navigateur axé sur la vie privée : **Android** (GeckoView), **iOS** (WKWebView), **Windows** (Microsoft Edge WebView2).
 Interface mobile inspirée de Samsung Internet, interface bureau inspirée de Firefox (thème violet). Nom, logo et code originaux.
 Interface en **français, anglais, espagnol, allemand, italien, portugais** (+ traduction automatique des pages).
 
@@ -36,7 +36,7 @@ Si `flutter create` génère des `*.gradle.kts` côté Android, supprimez-les (l
 | Onglets | ouvrir/fermer/réorganiser (glisser), épingler, couper le son, rouvrir un onglet fermé, restauration de session | ✔ | ✔ | ✔ |
 | | groupes colorés nommés et repliables | ✔ | ✔ | ✔ |
 | | onglets verticaux | — | — | ✔ |
-| | écran partagé (deux pages côte à côte) | ✔ | ✔ | ✘ (un seul Firefox incrusté) |
+| | écran partagé (deux pages côte à côte) | ✔ | ✔ | ✘ (non exposé par le shell bureau actuel) |
 | | onglets en veille (libère la RAM, minuterie réglable) | ✔ | ✔ | ✔ |
 | | conteneurs multi-comptes par onglet, profils locaux séparés | ✔ | ✔ (conteneurs : iOS 17+) | ✔ |
 | Interface | barre d'adresse + barre d'outils en bas, menu en grille, barre d'outils et menus **personnalisables** (mobile et PC) | ✔ | ✔ | ✔ (PC) |
@@ -45,7 +45,7 @@ Si `flutter create` génère des `*.gradle.kts` côté Android, supprimez-les (l
 | | applications web installables (mode application + raccourci) | ✔ | liste interne | ✔ (raccourci `.lnk`) |
 | Lecture | mode Lecteur (Mozilla Readability, police/taille/largeur/fond), lecture à voix haute, masquage manuel d'éléments (mémorisé par site) | ✔ | ✔ | ✔ |
 | | mode sombre forcé intelligent, assistant vidéo (gestes luminosité/volume/avance/vitesse) | ✔ | ✔ | sombre ✔ / gestes tactiles |
-| | Picture-in-Picture | fenêtre flottante | ✔ | bouton PiP natif de Firefox |
+| | Picture-in-Picture | fenêtre flottante | ✔ | à valider sur WebView2 |
 | | traduction de page (serveur LibreTranslate auto-hébergé, détection de langue, proposition automatique) | ✔ | ✔ | ✔ |
 | | recherche visuelle (texte sélectionné, images → TinEye/Yandex/Bing/Lens) | ✔ | ✔ | ✔ |
 | | collections locales (liens, extraits, images) | ✔ | ✔ | ✔ |
@@ -54,8 +54,8 @@ Si `flutter create` génère des `*.gradle.kts` côté Android, supprimez-les (l
 | | synchronisation chiffrée de bout en bout (favoris, mots de passe, notes, onglets) + Drop (liens, notes, fichiers) | ✔ | ✔ | ✔ |
 | Vie privée | bloqueur EasyList/EasyPrivacy, anti-fingerprinting, HTTPS-only, DoH, Broyeur, mode Secret biométrique | DoH ✔ | DoH ✘ | ✔ |
 | | autorisations par site (caméra, micro, position, notifications, pop-ups), politique de cookies | ✔ | caméra/micro | ✔ |
-| Technique | extensions : `.xpi` Firefox (Android et Windows), scripts `.js`/règles `.json`/`.zip` (iOS) | ✔ | partiel | ✔ |
-| | DevTools : natifs (Firefox sous Windows, débogage distant Android, Web Inspector iOS) + console intégrée (eruda) | ✔ | ✔ | ✔ |
+| Technique | extensions : `.xpi` Gecko (Android), scripts `.js`/règles `.json`/`.zip` (iOS) | ✔ | partiel | ✘ (XPI non pris en charge) |
+| | DevTools : WebView2/Chromium sous Windows (si activés), débogage distant Android, Web Inspector iOS + console intégrée (eruda) | ✔ | ✔ | ✔ |
 
 ## Services auto-hébergés (`tools/`)
 - `sync_server.py` : serveur de synchronisation / Drop (aucune dépendance). Le serveur ne voit que des blobs chiffrés.
@@ -66,7 +66,7 @@ Dans l'application : Paramètres → *Traduction* (URL du serveur) et *Synchroni
 ```
 lib/core        constantes, thèmes, utilitaires
 lib/data        Drift + SQLCipher, dépôts (favoris, historique, mots de passe, collections, notes, permissions…)
-lib/engine      BrowserEngineController ; mobile_native_engine (Android/iOS) ; windows/ (Firefox + Marionette + Win32)
+lib/engine      BrowserEngineController ; mobile_native_engine (GeckoView Android / WKWebView iOS) ; windows/webview2_windows_engine (WebView2)
 lib/services    adblock, téléchargements, PageTools (reader, traduction, picker, vidéo…), sync, tts, i18n, profils
 lib/state       Riverpod : réglages, onglets/groupes/veille/split, services par profil
 lib/ui          shared (actions, panneaux, bandeaux), mobile, desktop
@@ -81,8 +81,7 @@ assets/i18n     traductions (en, es, de, it, pt) ; le français est la langue so
 - **Ce projet n'a jamais été compilé ni exécuté** (aucun SDK Flutter/Android/Xcode/Visual Studio dans l'environnement de génération).
   Seule la syntaxe Dart, Kotlin et Swift a été vérifiée par un analyseur. Prévoyez des erreurs de compilation et d'API
   (GeckoView 149, win32, Swift) à corriger au fil des builds Codemagic.
-- **Windows** : Gecko n'est pas embarquable ; un vrai Firefox est piloté puis incrusté dans la fenêtre Flutter. Les menus Flutter masquent la page (capture affichée),
-  l'écran partagé est indisponible, et les extensions non signées ne sont chargées que temporairement.
+- **Windows** : WebView2 est intégré dans la fenêtre Flutter et utilise un profil PyramidBrowser isolé. Les profils persistants sont chiffrés à la fermeture normale ; XPI Gecko non pris en charge. La télémétrie obligatoire du runtime Windows/WebView2 ne peut pas être totalement désactivée. Voir `docs/WEBVIEW2-PRIVACY.md`.
 - **iOS** : pas de DoH (profil système requis), compteur de traqueurs estimé, extensions limitées aux scripts et règles ; navigateur par défaut = entitlement Apple.
 - **Android** : le zoom par onglet utilise le facteur de police global de GeckoView ; la console eruda ne voit pas la console de la page (monde isolé des extensions).
 - **Traduction** : nécessite votre propre serveur LibreTranslate (aucun service tiers n'est imposé).
