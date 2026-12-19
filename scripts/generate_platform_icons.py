@@ -51,6 +51,22 @@ def write_android_icon(source: Image.Image) -> bool:
     return written > 0
 
 
+def write_android_splash(source: Image.Image) -> bool:
+    res = ROOT / "android" / "app" / "src" / "main" / "res"
+    if not res.exists():
+        return False
+
+    drawable = res / "drawable-nodpi"
+    drawable.mkdir(parents=True, exist_ok=True)
+    square_icon(source, 432).save(
+        drawable / "pyramid_splash_logo.png",
+        format="PNG",
+        optimize=True,
+    )
+    print("Android launch logo generated from the application icon")
+    return True
+
+
 def write_ios_icons(source: Image.Image) -> bool:
     app_icon = ROOT / "ios" / "Runner" / "Assets.xcassets" / "AppIcon.appiconset"
     contents_path = app_icon / "Contents.json"
@@ -112,6 +128,7 @@ def main() -> None:
 
     results = [
         write_android_icon(source),
+        write_android_splash(source),
         write_ios_icons(source),
         write_windows_icon(source),
     ]
