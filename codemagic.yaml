@@ -99,7 +99,7 @@ workflows:
         submit_to_testflight: true
 
   windows-exe:
-    name: Windows (EXE)
+    name: Windows (installeur EXE + archive ZIP)
     instance_type: windows_x2
     max_build_duration: 60
     environment:
@@ -115,6 +115,30 @@ workflows:
       - name: Archiver le dossier de l'application
         script: |
           Compress-Archive -Path build\windows\x64\runner\Release\* -DestinationPath build\windows\PyramidBrowser-windows-x64.zip -Force
+      - name: Installer Inno Setup
+        script: choco install innosetup --yes --no-progress
+      - name: Créer l'installeur Windows
+        script: |
+          $releaseDir = "build/windows/x64/runner/Release"
+          if (!(Test-Path "$releaseDir/pyramid_browser.exe")) {
+            throw "Le binaire Windows PyramidBrowser est absent."
+          }
+          New-Item -ItemType Directory -Force "build/windows/installer" | Out-Null
+          $candidates = @(
+            "$env:ProgramFiles(x86)\Inno Setup 6\ISCC.exe",
+            "$env:ProgramFiles\Inno Setup 6\ISCC.exe"
+          )
+          $iscc = $candidates | Where-Object { Test-Path $_ } | Select-Object -First 1
+          if (!$iscc) {
+            $iscc = (Get-ChildItem "$env:ProgramFiles(x86)" -Filter ISCC.exe -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1).FullName
+          }
+          if (!$iscc) { throw "Le compilateur Inno Setup (ISCC.exe) est introuvable." }
+          & $iscc "/Obuild/windows/installer" "installer/windows/PyramidBrowser.iss"
+          if ($LASTEXITCODE -ne 0) { throw "La création de l'installeur a échoué ($LASTEXITCODE)." }
+          if (!(Test-Path "build/windows/installer/PyramidBrowser-Setup-1.0.2.exe")) {
+            throw "L'installeur PyramidBrowser-Setup-1.0.2.exe n'a pas été créé."
+          }
     artifacts:
+      - build/windows/installer/PyramidBrowser-Setup-1.0.2.exe
       - build/windows/PyramidBrowser-windows-x64.zip
       - build/windows/x64/runner/Release/**
