@@ -238,7 +238,7 @@ class PyramidEngine(private val activity: MainActivity, messenger: BinaryMesseng
         })
     }
 
-    @OptIn(markerClass = ExperimentalGeckoViewApi::class)
+    @OptIn(ExperimentalGeckoViewApi::class)
     private fun applyConfig(cfg: Map<*, *>) {
         val rt = runtime ?: return
         val https = cfg["httpsOnly"] as? Boolean ?: true

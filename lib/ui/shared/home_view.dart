@@ -1,4 +1,5 @@
-import 'package:flutter/material.dart' hide Text;
+import 'dart:ui' show ImageFilter;
+import 'package:flutter/material.dart' hide Text, Actions;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
 import '../../core/constants.dart';
@@ -8,6 +9,7 @@ import '../../data/models.dart';
 import '../../state/browser_notifier.dart';
 import '../../state/providers.dart';
 import 'common.dart';
+import 'actions.dart';
 import '../../services/i18n.dart';
 
 class PyramidLogo extends StatelessWidget {
@@ -89,7 +91,8 @@ final _quickTilesProvider = FutureProvider.autoDispose<List<_QuickTile>>((ref) a
 class QuickAccessGrid extends ConsumerWidget {
   final int columns;
   final bool large;
-  const QuickAccessGrid({super.key, this.columns = 4, this.large = false});
+  final bool mobileStyle;
+  const QuickAccessGrid({super.key, this.columns = 4, this.large = false, this.mobileStyle = false});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -103,7 +106,7 @@ class QuickAccessGrid extends ConsumerWidget {
         spacing: large ? 22 : 8,
         runSpacing: 14,
         children: [
-          for (final t in list)
+          for (final t in (mobileStyle ? list.take(5) : list))
             InkWell(
               borderRadius: BorderRadius.circular(16),
               onTap: () => nb.navigate(t.url),
@@ -116,21 +119,35 @@ class QuickAccessGrid extends ConsumerWidget {
                       }
                     },
               child: SizedBox(
-                width: large ? 92 : 76,
+                width: mobileStyle ? 58 : (large ? 92 : 76),
                 child: Column(children: [
                   Container(
-                    width: large ? 64 : 56,
-                    height: large ? 64 : 56,
+                    width: mobileStyle ? 48 : (large ? 64 : 56),
+                    height: mobileStyle ? 48 : (large ? 64 : 56),
                     alignment: Alignment.center,
                     decoration: BoxDecoration(
-                      color: Theme.of(context).brightness == Brightness.dark ? Colors.white10 : Colors.white,
-                      borderRadius: BorderRadius.circular(large ? 18 : 28),
+                      color: mobileStyle
+                          ? Colors.white.withOpacity(0.34)
+                          : (Theme.of(context).brightness == Brightness.dark ? Colors.white10 : Colors.white),
+                      shape: mobileStyle ? BoxShape.circle : BoxShape.rectangle,
+                      borderRadius: mobileStyle ? null : BorderRadius.circular(large ? 18 : 28),
+                      border: mobileStyle ? Border.all(color: Colors.white.withOpacity(0.65)) : null,
                       boxShadow: const [BoxShadow(color: Color(0x14000000), blurRadius: 8, offset: Offset(0, 2))],
                     ),
-                    child: FaviconView(url: t.url, size: large ? 34 : 30),
+                    child: FaviconView(url: t.url, size: mobileStyle ? 28 : (large ? 34 : 30)),
                   ),
                   const SizedBox(height: 6),
-                  Text(t.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12)),
+                  Text(
+                    t.title,
+                    maxLines: mobileStyle ? 2 : 1,
+                    textAlign: TextAlign.center,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: mobileStyle ? Colors.white : null,
+                      shadows: mobileStyle ? const [Shadow(color: Color(0x66000000), blurRadius: 4)] : null,
+                    ),
+                  ),
                 ]),
               ),
             ),
@@ -168,7 +185,8 @@ class QuickAccessGrid extends ConsumerWidget {
 }
 
 class PrivacyStatsCard extends ConsumerWidget {
-  const PrivacyStatsCard({super.key});
+  final bool glass;
+  const PrivacyStatsCard({super.key, this.glass = false});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -177,7 +195,13 @@ class PrivacyStatsCard extends ConsumerWidget {
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(color: Theme.of(context).brightness == Brightness.dark ? Colors.white10 : Colors.white, borderRadius: BorderRadius.circular(24)),
+      decoration: BoxDecoration(
+        color: glass
+            ? Colors.white.withOpacity(0.46)
+            : (Theme.of(context).brightness == Brightness.dark ? Colors.white10 : Colors.white),
+        borderRadius: BorderRadius.circular(24),
+        border: glass ? Border.all(color: Colors.white.withOpacity(0.62)) : null,
+      ),
       child: stats.when(
         loading: () => const SizedBox(height: 120),
         error: (_, __) => const SizedBox(height: 120),
@@ -267,31 +291,159 @@ class NewsCard extends ConsumerWidget {
 /// Page d'accueil (onglet vide). Variante mobile (accès rapide) et variante bureau (style Firefox).
 class HomeView extends ConsumerWidget {
   final bool desktop;
-  const HomeView({super.key, required this.desktop});
+  final VoidCallback? onSearch;
+  const HomeView({super.key, required this.desktop, this.onSearch});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final tab = ref.watch(browserProvider).active;
     final secret = tab?.isSecret ?? false;
     if (secret) return const _SecretHome();
-    return desktop ? _DesktopHome() : const _MobileHome();
+    return desktop ? _DesktopHome() : _MobileHome(onSearch: onSearch);
   }
 }
 
-class _MobileHome extends StatelessWidget {
-  const _MobileHome();
+class _MobileHome extends ConsumerWidget {
+  final VoidCallback? onSearch;
+  const _MobileHome({this.onSearch});
+
   @override
-  Widget build(BuildContext context) => ListView(padding: const EdgeInsets.fromLTRB(16, 32, 16, 24), children: const [
-        Center(child: PyramidLogo(size: 56)),
-        SizedBox(height: 8),
-        Center(child: Text('PyramidBrowser', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w600))),
-        SizedBox(height: 28),
-        QuickAccessGrid(),
-        SizedBox(height: 28),
-        PrivacyStatsCard(),
-        SizedBox(height: 14),
-        NewsCard(),
-      ]);
+  Widget build(BuildContext context, WidgetRef ref) {
+    final cs = Theme.of(context).colorScheme;
+    return Container(
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            Color(0xFF63E7C3),
+            Color(0xFF78DDF0),
+            Color(0xFFE7D9F7),
+            Color(0xFFFF83C9),
+          ],
+          stops: [0.0, 0.34, 0.68, 1.0],
+        ),
+      ),
+      child: Stack(children: [
+        Positioned(
+          top: -90,
+          right: -70,
+          child: IgnorePointer(
+            child: Container(
+              width: 250,
+              height: 250,
+              decoration: const BoxDecoration(
+                shape: BoxShape.circle,
+                gradient: RadialGradient(colors: [Color(0x88FFFFFF), Color(0x00FFFFFF)]),
+              ),
+            ),
+          ),
+        ),
+        Positioned(
+          bottom: 40,
+          left: -100,
+          child: IgnorePointer(
+            child: Container(
+              width: 260,
+              height: 260,
+              decoration: const BoxDecoration(
+                shape: BoxShape.circle,
+                gradient: RadialGradient(colors: [Color(0x66F6E4FF), Color(0x00F6E4FF)]),
+              ),
+            ),
+          ),
+        ),
+        ListView(
+          padding: const EdgeInsets.fromLTRB(20, 10, 20, 28),
+          children: [
+            Row(children: [
+              const Spacer(),
+              _HomeRoundButton(
+                icon: Icons.tune_rounded,
+                tooltip: 'Paramètres',
+                onTap: () => Actions.run(context, ref, 'settings'),
+              ),
+              const SizedBox(width: 8),
+              _HomeRoundButton(
+                icon: Icons.account_circle_outlined,
+                tooltip: 'Connexion et synchronisation',
+                onTap: () => Actions.run(context, ref, 'sync'),
+              ),
+            ]),
+            const SizedBox(height: 34),
+            GestureDetector(
+              onTap: onSearch,
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(32),
+                child: BackdropFilter(
+                  filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+                  child: Container(
+                    height: 54,
+                    padding: const EdgeInsets.symmetric(horizontal: 18),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withOpacity(0.38),
+                      borderRadius: BorderRadius.circular(32),
+                      border: Border.all(color: Colors.white.withOpacity(0.62)),
+                      boxShadow: const [BoxShadow(color: Color(0x18000000), blurRadius: 14, offset: Offset(0, 5))],
+                    ),
+                    child: Row(children: [
+                      const Icon(Icons.search_rounded, color: Colors.white, size: 23),
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: Text(
+                          'Search or URL',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(color: Colors.white.withOpacity(0.96), fontSize: 14, fontWeight: FontWeight.w500),
+                        ),
+                      ),
+                      const SizedBox(width: 24),
+                    ]),
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 28),
+            const QuickAccessGrid(mobileStyle: true),
+            const SizedBox(height: 28),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(26),
+              child: BackdropFilter(
+                filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+                child: const PrivacyStatsCard(glass: true),
+              ),
+            ),
+            const SizedBox(height: 16),
+            const NewsCard(),
+          ],
+        ),
+      ]),
+    );
+  }
+}
+
+class _HomeRoundButton extends StatelessWidget {
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback onTap;
+  const _HomeRoundButton({required this.icon, required this.tooltip, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) => ClipOval(
+        child: Material(
+          color: Colors.white.withOpacity(0.32),
+          child: InkWell(
+            onTap: onTap,
+            child: Tooltip(
+              message: tooltip,
+              child: SizedBox(
+                width: 42,
+                height: 42,
+                child: Icon(icon, size: 22, color: Colors.white),
+              ),
+            ),
+          ),
+        ),
+      );
 }
 
 class _SecretHome extends StatelessWidget {

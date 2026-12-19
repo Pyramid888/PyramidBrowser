@@ -259,6 +259,14 @@ class FindResult {
 
 enum SecretLock { none, biometric, password }
 
+List<String> _toolbarWithBookmarks(List<String> value, List<String> defaults) {
+  const oldDefault = ['back', 'forward', 'home', 'tabs', 'menu'];
+  if (value.length == oldDefault.length && List.generate(value.length, (i) => value[i] == oldDefault[i]).every((same) => same)) {
+    return defaults;
+  }
+  return value;
+}
+
 class BrowserSettings {
   final String searchEngine;
   final bool httpsOnly;
@@ -299,7 +307,7 @@ class BrowserSettings {
     this.secretPasswordHash = '',
     this.secretIntroSeen = false,
     this.themeMode = 0,
-    this.toolbarButtons = const ['back', 'forward', 'home', 'tabs', 'menu'],
+    this.toolbarButtons = const ['back', 'forward', 'home', 'bookmarks', 'tabs', 'menu'],
     this.menuItems = const [
       'newTab', 'secret', 'bookmarks', 'history', 'downloads', 'extensions', 'find', 'desktop', 'dark', 'textSize', 'share', 'settings',
       'reader', 'translate', 'tts', 'hide', 'pdf', 'print', 'split', 'pin', 'mute', 'pip', 'videoSpeed', 'devtools', 'collections',
@@ -386,7 +394,7 @@ class BrowserSettings {
       secretPasswordHash: j['secretPasswordHash'] as String? ?? '',
       secretIntroSeen: j['secretIntroSeen'] as bool? ?? false,
       themeMode: j['themeMode'] as int? ?? 0,
-      toolbarButtons: strs(j['toolbarButtons'], d.toolbarButtons),
+      toolbarButtons: _toolbarWithBookmarks(strs(j['toolbarButtons'], d.toolbarButtons), d.toolbarButtons),
       menuItems: strs(j['menuItems'], d.menuItems),
       desktopModeDefault: j['desktopModeDefault'] as bool? ?? false,
       x: j['x'] is Map ? Map<String, dynamic>.from(j['x'] as Map) : const {},

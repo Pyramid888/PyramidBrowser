@@ -61,7 +61,7 @@ jobs:
           channel: stable
           cache: true
 
-      - name: Install Android SDK 36
+      - name: Install Android SDK 37
         shell: bash
         run: |
           SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
@@ -76,7 +76,7 @@ jobs:
           set +o pipefail
           yes | "$SDKMANAGER" --licenses >/dev/null
           set -o pipefail
-          "$SDKMANAGER" --install "platforms;android-36"
+          "$SDKMANAGER" --install "platforms;android-37"
 
 
       - name: Generate missing Flutter platform scaffolding
@@ -225,7 +225,7 @@ jobs:
           retention-days: 14
 
   windows-exe:
-    name: Windows EXE
+    name: Windows installer EXE
     runs-on: windows-latest
     timeout-minutes: 60
     steps:
@@ -274,6 +274,33 @@ jobs:
           $zipPath = "build/windows/PyramidBrowser-Windows-x64.zip"
           Compress-Archive -Path "$releaseDir/*" -DestinationPath $zipPath -Force
 
+      - name: Install Inno Setup
+        shell: pwsh
+        run: choco install innosetup --yes --no-progress
+
+      - name: Build Windows installer
+        shell: pwsh
+        run: |
+          $releaseDir = "build/windows/x64/runner/Release"
+          if (!(Test-Path "$releaseDir/pyramid_browser.exe")) {
+            throw "The Windows release bundle is missing pyramid_browser.exe."
+          }
+          New-Item -ItemType Directory -Force "build/windows/installer" | Out-Null
+          $candidates = @(
+            "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe",
+            "$env:ProgramFiles\Inno Setup 6\ISCC.exe"
+          )
+          $iscc = $candidates | Where-Object { Test-Path $_ } | Select-Object -First 1
+          if (!$iscc) {
+            $iscc = (Get-ChildItem "$env:ProgramFiles(x86)" -Filter ISCC.exe -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1).FullName
+          }
+          if (!$iscc) { throw "Inno Setup compiler (ISCC.exe) was not installed." }
+          & $iscc "/Obuild/windows/installer" "/FPyramidBrowser-Setup-1.0.2" "installer/windows/PyramidBrowser.iss"
+          if ($LASTEXITCODE -ne 0) { throw "Inno Setup failed with exit code $LASTEXITCODE." }
+          if (!(Test-Path "build/windows/installer/PyramidBrowser-Setup-1.0.2.exe")) {
+            throw "The PyramidBrowser Setup installer was not generated."
+          }
+
       - name: Upload Windows build
         uses: actions/upload-artifact@v4
         with:
@@ -281,3 +308,11 @@ jobs:
           path: build/windows/PyramidBrowser-Windows-x64.zip
           if-no-files-found: error
           retention-days: 14
+
+      - name: Upload Windows installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: PyramidBrowser-Windows-Installer
+          path: build/windows/installer/PyramidBrowser-Setup-1.0.2.exe
+          if-no-files-found: error
+          retention-days: 30

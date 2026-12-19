@@ -118,6 +118,10 @@ class _MobileShellState extends ConsumerState<MobileShell> {
             bottom: false,
             child: Column(children: [
               if (appMode && !fullscreen) _appBar(tab!),
+              if (!fullscreen && !appMode && tab != null && !tab.showHome && !_editing)
+                _mobileTabStrip(),
+              if (!fullscreen && !appMode && (tab == null || !tab.showHome || _editing))
+                _addressBar(tab, secret, theme),
               Expanded(
                 child: Stack(children: [
                   Positioned.fill(child: _content(tab, st)),
@@ -127,7 +131,6 @@ class _MobileShellState extends ConsumerState<MobileShell> {
               if (!fullscreen) ...[
                 if (!_editing) const PageBannerView(),
                 if (find.open && !_editing) const FindBar(),
-                if (!appMode) _addressBar(tab, secret, theme),
                 if (!appMode && !_editing) _bottomToolbar(secret, theme),
               ],
             ]),
@@ -137,8 +140,72 @@ class _MobileShellState extends ConsumerState<MobileShell> {
     );
   }
 
+  Widget _mobileTabStrip() {
+    final st = ref.watch(browserProvider);
+    final tabs = st.visibleTabs;
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final nb = ref.read(browserProvider.notifier);
+    return Container(
+      height: 42,
+      decoration: BoxDecoration(
+        color: dark ? const Color(0xFF202329) : const Color(0xFFE9EAED),
+        border: Border(bottom: BorderSide(color: dark ? Colors.white12 : Colors.black12)),
+      ),
+      child: Row(children: [
+        Expanded(
+          child: ListView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.fromLTRB(8, 4, 2, 4),
+            children: [
+              for (final t in tabs)
+                Container(
+                  constraints: const BoxConstraints(maxWidth: 148, minWidth: 92),
+                  margin: const EdgeInsets.only(right: 5),
+                  decoration: BoxDecoration(
+                    color: t.id == st.activeId ? (dark ? const Color(0xFF3A3D45) : Colors.white) : Colors.transparent,
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Row(children: [
+                    const SizedBox(width: 8),
+                    if (t.showHome) const Icon(Icons.home_outlined, size: 14) else FaviconView(url: t.url, size: 14),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: () => nb.selectTab(t.id),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 7),
+                          child: Text(t.displayTitle, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11.5)),
+                        ),
+                      ),
+                    ),
+                    GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () => nb.closeTab(t.id),
+                      child: const Padding(
+                        padding: EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+                        child: Icon(Icons.close_rounded, size: 13),
+                      ),
+                    ),
+                  ]),
+                ),
+            ],
+          ),
+        ),
+        IconButton(
+          tooltip: 'Nouvel onglet',
+          visualDensity: VisualDensity.compact,
+          iconSize: 19,
+          onPressed: () => nb.openTab(secret: st.secretView),
+          icon: const Icon(Icons.add_rounded),
+        ),
+        const SizedBox(width: 3),
+      ]),
+    );
+  }
+
   Widget _pane(TabState tab) {
-    if (tab.showHome) return HomeView(desktop: false, key: ValueKey('home-${tab.id}-${tab.isSecret}'));
+    if (tab.showHome) return HomeView(desktop: false, onSearch: _startEdit, key: ValueKey('home-${tab.id}-${tab.isSecret}'));
     if (tab.sleeping) {
       return Center(
         child: Column(mainAxisSize: MainAxisSize.min, children: [

@@ -10,12 +10,12 @@ Interface en **français, anglais, espagnol, allemand, italien, portugais** (+ t
 3. Lancez le workflow : `android-apk`, `ios-ipa-unsigned` (sideloading), `ios-ipa-appstore` (signé, TestFlight), `windows-exe`.
 Chaque workflow lance `flutter create .` (non destructif), `flutter pub get`, puis `dart run build_runner build` (code Drift).
 
-## GitHub Actions (APK / IPA / EXE)
-The `Build PyramidBrowser` workflow runs automatically on pushes to `main` and can also be started manually from the Actions tab.
+## GitHub Actions (APK / IPA / installateur Windows)
+The `Build PyramidBrowser` workflow runs automatically on pushes to `main` and can also be started manually from the Actions tab. It publishes Android APKs, an unsigned iOS IPA, a Windows x64 setup installer (`.exe`) and a portable Windows ZIP.
 
-The Android job patches cached Flutter plugin Gradle files to compile against SDK 36. It signs release APKs with one cached keystore so the fingerprint shown in the Actions summary is exactly the fingerprint used by those APKs.\n\nAfter an Android run, download the artifact `PyramidBrowser-Google-OAuth-SHA1` or copy the SHA-1 shown in the run summary. Create the Android OAuth client in Google Cloud with package name `com.pyramid.browser` and that exact release signing SHA-1. The workflow keeps one signing keystore and uses it for both the fingerprint report and the release APKs. If you later switch to a Play App Signing or your own release keystore, register that certificate's SHA-1 as well.
+The Android job patches cached Flutter plugin Gradle files to compile against SDK 37. It signs release APKs with one cached keystore so the fingerprint shown in the Actions summary is exactly the fingerprint used by those APKs.\n\nAfter an Android run, download the artifact `PyramidBrowser-Google-OAuth-SHA1` or copy the SHA-1 shown in the run summary. Create the Android OAuth client in Google Cloud with package name `com.pyramid.browser` and that exact release signing SHA-1. The workflow keeps one signing keystore and uses it for both the fingerprint report and the release APKs. If you later switch to a Play App Signing or your own release keystore, register that certificate's SHA-1 as well.
 
-The Android application ID and iOS bundle identifier are both `com.pyramid.browser`. The iOS artifact is unsigned and needs Apple signing assets before installation or App Store distribution.
+The Android application ID and iOS bundle identifier are both `com.pyramid.browser`. The iOS artifact is unsigned and needs Apple signing assets before installation or App Store distribution. The Windows artifact `PyramidBrowser-Windows-Installer` is a per-user Inno Setup installer that includes the full Flutter runtime and creates Start Menu shortcuts; the portable ZIP is retained as a fallback.
 
 ## Compiler en local
 ```bash

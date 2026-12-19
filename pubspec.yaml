@@ -1,7 +1,7 @@
 name: pyramid_browser
 description: "PyramidBrowser - navigateur web multiplateforme (Android, iOS, Windows) axé sur la vie privée."
 publish_to: "none"
-version: 1.0.0+1
+version: 1.0.2+3
 
 environment:
   sdk: ">=3.5.0 <4.0.0"
