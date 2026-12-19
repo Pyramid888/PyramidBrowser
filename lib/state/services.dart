@@ -194,7 +194,7 @@ class AppServices {
     try {
       await services.engine.dispose();
     } finally {
-      await services.db.close();
+      await services.db.closeAndSeal();
       _instance = null;
       _pendingEngine = null;
       _pendingEngineConfig = null;
