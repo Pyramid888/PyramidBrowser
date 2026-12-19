@@ -132,14 +132,14 @@ void _startGeckoHidden(
 
   try {
     final created = _createProcessW(
-      application,
-      commandLine,
+      application.cast<Uint16>(),
+      commandLine.cast<Uint16>(),
       Pointer<Void>.fromAddress(0),
       Pointer<Void>.fromAddress(0),
       0,
       0,
       Pointer<Void>.fromAddress(0),
-      currentDirectory,
+      currentDirectory.cast<Uint16>(),
       startup,
       process,
     );
@@ -150,7 +150,7 @@ void _startGeckoHidden(
             ').',
       );
     }
-    CloseHandle(process.ref.hThread);
+    CloseHandle(process.ref.hThread.address);
     onStarted(process.ref.dwProcessId, process.ref.hProcess);
   } finally {
     free(application);
@@ -833,10 +833,10 @@ return 1;''', [host, t, value]);
     final processHandle = _geckoProcessHandle;
     if (processHandle != null && processHandle.address != 0) {
       try {
-        TerminateProcess(processHandle, 0);
-        WaitForSingleObject(processHandle, 3000);
+        TerminateProcess(processHandle.address, 0);
+        WaitForSingleObject(processHandle.address, 3000);
       } catch (_) {}
-      CloseHandle(processHandle);
+      CloseHandle(processHandle.address);
       _geckoProcessHandle = null;
       _geckoProcessId = 0;
     }
