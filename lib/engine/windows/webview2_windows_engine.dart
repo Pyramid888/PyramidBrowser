@@ -33,6 +33,13 @@ class WebView2WindowsEngine implements BrowserEngineController {
 
   static const Set<String> _privacyBlockedHosts = {
     'vortex.data.microsoft.com',
+    'data.microsoft.com',
+    'events.data.microsoft.com',
+    'browser.pipe.aria.microsoft.com',
+    'ads.microsoft.com',
+    'ads.msn.com',
+    'bat.bing.com',
+    'clarity.ms',
     'settings-win.data.microsoft.com',
     'watson.telemetry.microsoft.com',
     'browser.events.data.microsoft.com',
@@ -116,6 +123,8 @@ class WebView2WindowsEngine implements BrowserEngineController {
         areBrowserExtensionsEnabled: false,
         additionalBrowserArguments: [
           '--disable-background-networking',
+          '--disable-features=msSmartScreenProtection,msSmartScreenProtectionForTrustedDownloads',
+          '--disable-crash-reporter',
           '--disable-component-update',
           '--disable-sync',
           '--disable-domain-reliability',
@@ -231,10 +240,16 @@ class WebView2WindowsEngine implements BrowserEngineController {
   }
 
   @override
-  Future<void> reload(String id) async => _tabs[id]?.controller?.reload();
+  Future<void> reload(String id) async {
+    final controller = _tabs[id]?.controller;
+    if (controller != null) await controller.reload();
+  }
 
   @override
-  Future<void> stop(String id) async => _tabs[id]?.controller?.stopLoading();
+  Future<void> stop(String id) async {
+    final controller = _tabs[id]?.controller;
+    if (controller != null) await controller.stopLoading();
+  }
 
   @override
   Future<void> setZoom(String id, double zoom) async {
@@ -275,7 +290,10 @@ class WebView2WindowsEngine implements BrowserEngineController {
   }
 
   @override
-  Future<void> clearFind(String id) async => _tabs[id]?.controller?.clearMatches();
+  Future<void> clearFind(String id) async {
+    final controller = _tabs[id]?.controller;
+    if (controller != null) await controller.clearMatches();
+  }
 
   @override
   Future<Uint8List?> captureThumbnail(String id) async {
@@ -586,6 +604,7 @@ class _WebView2TabView extends StatelessWidget {
         mixedContentMode: MixedContentMode.MIXED_CONTENT_NEVER_ALLOW,
         cacheEnabled: true,
         supportZoom: true,
+        useOnDownloadStart: true,
       ),
       onWebViewCreated: (controller) => unawaited(engine._onWebViewCreated(tab, controller)),
       onLoadStart: (controller, url) => engine._onLoadStart(tab, url),
