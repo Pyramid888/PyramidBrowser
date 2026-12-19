@@ -116,7 +116,7 @@ class BrowserNotifier extends StateNotifier<BrowserState> {
           {'url': t.showHome ? '' : t.url, 'title': t.title, 'pinned': t.pinned, 'group': t.groupId, 'container': t.containerId}
       ],
     };
-    await s.prefs.setString(s.key('session'), jsonEncode(data));
+    await s.prefs.setString(s.key('session'), s.cipher.encrypt(jsonEncode(data)));
   }
 
   Future<bool> _restoreSession() async {
@@ -124,7 +124,7 @@ class BrowserNotifier extends StateNotifier<BrowserState> {
     try {
       final raw = s.prefs.getString(s.key('session'));
       if (raw == null) return false;
-      final d = jsonDecode(raw) as Map<String, dynamic>;
+      final d = jsonDecode(s.cipher.decrypt(raw)) as Map<String, dynamic>;
       final list = (d['tabs'] as List).cast<Map<String, dynamic>>();
       if (list.isEmpty) return false;
       final groups = [
