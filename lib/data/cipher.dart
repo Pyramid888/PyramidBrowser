@@ -14,7 +14,7 @@ class KeyVault {
   );
   static const _keyName = 'pyramid_db_key_v1';
 
-  static Future<Uint8List> masterKey() async {
+  static Future<Uint8List> readLegacyOrCreateMasterKey() async {
     var hex = await _storage.read(key: _keyName);
     if (hex == null || hex.length != 64) {
       final r = Random.secure();
@@ -28,6 +28,8 @@ class KeyVault {
     }
     return out;
   }
+
+  static Future<void> eraseLegacyMasterKey() => _storage.delete(key: _keyName);
 
   static String hex(Uint8List k) => k.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
 }
