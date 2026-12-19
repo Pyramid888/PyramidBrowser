@@ -35,8 +35,8 @@ class KeyVault {
 }
 
 class FieldCipher {
-  final bool enabled;
-  final enc.Encrypter? _enc;
+  bool enabled;
+  enc.Encrypter? _enc;
   static final _rand = Random.secure();
 
   FieldCipher._(this.enabled, this._enc);
@@ -45,15 +45,22 @@ class FieldCipher {
     return FieldCipher._(true, enc.Encrypter(enc.AES(enc.Key(key), mode: enc.AESMode.gcm)));
   }
 
+  void dispose() {
+    enabled = false;
+    _enc = null;
+  }
+
   String encrypt(String plain) {
-    if (!enabled || plain.isEmpty) return plain;
+    if (!enabled || _enc == null) throw StateError('PyramidVault est verrouillé.');
+    if (plain.isEmpty) return plain;
     final iv = enc.IV(Uint8List.fromList(List<int>.generate(12, (_) => _rand.nextInt(256))));
     final e = _enc!.encryptBytes(utf8.encode(plain), iv: iv);
     return 'v1:${base64Encode([...iv.bytes, ...e.bytes])}';
   }
 
   String decrypt(String stored) {
-    if (!enabled || !stored.startsWith('v1:')) return stored;
+    if (!enabled || _enc == null) throw StateError('PyramidVault est verrouillé.');
+    if (!stored.startsWith('v1:')) return stored;
     try {
       final raw = base64Decode(stored.substring(3));
       final iv = enc.IV(Uint8List.fromList(raw.sublist(0, 12)));
