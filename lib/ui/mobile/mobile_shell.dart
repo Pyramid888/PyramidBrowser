@@ -220,7 +220,7 @@ class _MobileShellState extends ConsumerState<MobileShell> {
   }
 
   Widget _content(TabState? tab, BrowserState st) {
-    if (tab == null) return const HomeView();
+    if (tab == null) return const HomeView(desktop: false);
     final partner = st.splitPartner;
     if (partner == null) return _pane(tab);
     final ordered = st.tabs.indexOf(tab) < st.tabs.indexOf(partner) ? [tab, partner] : [partner, tab];
