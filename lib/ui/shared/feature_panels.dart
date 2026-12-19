@@ -7,6 +7,7 @@ import '../../core/utils.dart';
 import '../../data/extra_repositories.dart';
 import '../../data/models.dart';
 import '../../services/i18n.dart';
+import '../../services/google_account.dart';
 import '../../services/sync.dart';
 import '../../state/browser_notifier.dart';
 import '../../state/providers.dart';
@@ -541,6 +542,9 @@ class _SyncPanelState extends ConsumerState<SyncPanel> {
   final TextEditingController _pass = TextEditingController();
   bool _busy = false;
   String _status = '';
+  GoogleAccountSession? _googleSession;
+  bool _googleBusy = false;
+  String _googleStatus = '';
 
   @override
   void initState() {
@@ -549,6 +553,70 @@ class _SyncPanelState extends ConsumerState<SyncPanel> {
     _url = TextEditingController(text: s.str('syncUrl', ''));
     _token = TextEditingController(text: s.str('syncToken', ''));
     _device = TextEditingController(text: s.str('deviceName', SyncService.defaultDeviceName()));
+    SyncService.savedPassphrase(ref.read(servicesProvider).profileId).then((value) {
+      if (mounted && _pass.text.isEmpty && value != null) _pass.text = value;
+    });
+    GoogleAccountService.restore().then((session) {
+      if (mounted && session != null) setState(() => _googleSession = session);
+    }).catchError((Object error) {
+      if (mounted) setState(() => _googleStatus = error.toString());
+    });
+  }
+
+  Future<void> _connectGoogle() async {
+    if (_googleBusy) return;
+    setState(() {
+      _googleBusy = true;
+      _googleStatus = '';
+    });
+    try {
+      final profile = ref.read(servicesProvider).profileId;
+      if (_pass.text.trim().isNotEmpty) {
+        await SyncService.savePassphrase(profile, _pass.text.trim());
+      }
+      final saved = await SyncService.savedPassphrase(profile);
+      if (saved == null || saved.isEmpty) {
+        throw Exception(tr('Saisissez une phrase secrète de synchronisation commune à vos appareils.'));
+      }
+      final session = await GoogleAccountService.signIn();
+      if (!mounted) return;
+      setState(() => _googleSession = session);
+      await ref.read(settingsProvider.notifier).put('googleAccountEmail', session.email);
+      final sync = await SyncService.obtainGoogle(
+        accessToken: session.accessToken,
+        device: _device.text.trim().isEmpty ? SyncService.defaultDeviceName() : _device.text.trim(),
+        profile: profile,
+      );
+      if (sync == null) throw Exception(tr('La synchronisation Google ne peut pas être initialisée.'));
+      await sync.heartbeat();
+      final state = ref.read(browserProvider);
+      final received = await sync.syncAll(
+        bookmarks: ref.read(bookmarkRepoProvider),
+        passwords: ref.read(passwordRepoProvider),
+        notes: ref.read(noteRepoProvider),
+        openTabs: [for (final tab in state.tabs.where((tab) => !tab.isSecret && !tab.showHome)) {'url': tab.url, 'title': tab.title}],
+        onRemoteTabs: (tabs) async => ref.read(remoteTabsProvider.notifier).state = tabs,
+      );
+      ref.invalidate(allBookmarksProvider);
+      ref.invalidate(bookmarksProvider);
+      ref.invalidate(passwordsProvider);
+      ref.invalidate(notesProvider);
+      if (mounted) setState(() => _googleStatus = '${tr('Synchronisé avec Google Drive')} · $received ${tr('élément(s) reçu(s)')}');
+    } catch (error) {
+      if (mounted) setState(() => _googleStatus = error.toString());
+    } finally {
+      if (mounted) setState(() => _googleBusy = false);
+    }
+  }
+
+  Future<void> _signOutGoogle() async {
+    await GoogleAccountService.signOut();
+    if (mounted) {
+      setState(() {
+        _googleSession = null;
+        _googleStatus = tr('Compte Google déconnecté.');
+      });
+    }
   }
 
   Future<void> _save() async {
@@ -593,13 +661,69 @@ class _SyncPanelState extends ConsumerState<SyncPanel> {
   @override
   Widget build(BuildContext context) {
     final remote = ref.watch(remoteTabsProvider);
+    final settings = ref.watch(settingsProvider);
     return ListView(padding: const EdgeInsets.all(16), children: [
-      Text('Synchronisation chiffrée de bout en bout via votre propre serveur (tools/sync_server.py). Le serveur ne stocke que des données chiffrées.'),
+      Card(
+        clipBehavior: Clip.antiAlias,
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              const Icon(Icons.cloud_sync_rounded, size: 26),
+              const SizedBox(width: 10),
+              Expanded(child: Text('Google Drive', style: Theme.of(context).textTheme.titleMedium)),
+              if (_googleSession != null)
+                IconButton(
+                  tooltip: tr('Déconnecter Google'),
+                  onPressed: _googleBusy ? null : _signOutGoogle,
+                  icon: const Icon(Icons.logout_rounded),
+                ),
+            ]),
+            const SizedBox(height: 4),
+            Text(
+              _googleSession?.email ?? settings.str('googleAccountEmail', tr('Aucun compte connecté')),
+              style: Theme.of(context).textTheme.bodyMedium,
+            ),
+            const SizedBox(height: 8),
+            const Text(
+              'Le coffre est conservé dans le dossier privé de l’application Google Drive. Les données sont chiffrées avant envoi.',
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _pass,
+              obscureText: true,
+              decoration: InputDecoration(
+                labelText: tr('Phrase secrète commune à vos appareils'),
+                helperText: tr('Utilisez exactement la même phrase sur chaque appareil.'),
+              ),
+            ),
+            const SizedBox(height: 12),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton.icon(
+                onPressed: _googleBusy ? null : _connectGoogle,
+                icon: _googleBusy
+                    ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                    : const Icon(Icons.login_rounded),
+                label: Text(_googleSession == null ? tr('Connecter Google et synchroniser') : tr('Synchroniser avec Google Drive')),
+              ),
+            ),
+            if (_googleStatus.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 10),
+                child: Text(_googleStatus, style: Theme.of(context).textTheme.bodySmall),
+              ),
+          ]),
+        ),
+      ),
+      const SizedBox(height: 16),
+      Text('Serveur personnel', style: Theme.of(context).textTheme.titleMedium),
+      const SizedBox(height: 6),
+      const Text('Mode de synchronisation alternatif : votre propre serveur compatible avec tools/sync_server.py.'),
       const SizedBox(height: 12),
       TextField(controller: _url, decoration: InputDecoration(labelText: tr('URL du serveur'), hintText: 'https://sync.exemple.com'), keyboardType: TextInputType.url),
       TextField(controller: _token, decoration: InputDecoration(labelText: tr('Jeton d\'accès (facultatif)'))),
       TextField(controller: _device, decoration: InputDecoration(labelText: tr('Nom de cet appareil'))),
-      TextField(controller: _pass, obscureText: true, decoration: InputDecoration(labelText: tr('Phrase secrète (identique sur tous les appareils)'))),
       const SizedBox(height: 14),
       Row(children: [
         FilledButton.icon(onPressed: _busy ? null : _sync, icon: _busy ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.sync_rounded), label: const Text('Synchroniser maintenant')),
