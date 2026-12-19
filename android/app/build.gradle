@@ -7,6 +7,7 @@ plugins {
 
 def keystoreProperties = new Properties()
 def keystorePropertiesFile = rootProject.file("key.properties")
+def oauthKeystorePath = System.getenv("PYRAMID_BROWSER_OAUTH_KEYSTORE")
 if (keystorePropertiesFile.exists()) {
     keystorePropertiesFile.withInputStream { keystoreProperties.load(it) }
 }
@@ -41,13 +42,18 @@ android {
                 keyPassword = keystoreProperties["keyPassword"]
                 storeFile = keystoreProperties["storeFile"] ? file(keystoreProperties["storeFile"]) : null
                 storePassword = keystoreProperties["storePassword"]
+            } else if (oauthKeystorePath) {
+                keyAlias = "AndroidDebugKey"
+                keyPassword = "android"
+                storeFile = file(oauthKeystorePath)
+                storePassword = "android"
             }
         }
     }
 
     buildTypes {
         release {
-            signingConfig = keystorePropertiesFile.exists() ? signingConfigs.release : signingConfigs.debug
+            signingConfig = (keystorePropertiesFile.exists() || oauthKeystorePath) ? signingConfigs.release : signingConfigs.debug
             minifyEnabled = false
             shrinkResources = false
             proguardFiles getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro"

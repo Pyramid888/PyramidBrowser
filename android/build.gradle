@@ -23,31 +23,6 @@ subprojects {
 }
 
 
-// Force every Android module to finalize its DSL with SDK 36.
-// Setting android.compileSdk as soon as the Android plugin is applied is too early:
-// a Flutter plugin such as file_picker can overwrite it later in its build.gradle.kts.
-// Android Components' finalizeDsl callback runs after that module's DSL is configured
-// and before variants/AAR metadata tasks are created.
-subprojects { subproject ->
-    def enforceCompileSdk36 = {
-        def androidComponents = subproject.extensions.findByName("androidComponents")
-        if (androidComponents == null) {
-            throw new GradleException("Android Components extension missing for ${subproject.path}")
-        }
-        androidComponents.finalizeDsl { androidDsl ->
-            androidDsl.compileSdk = 36
-        }
-    }
-
-    subproject.plugins.withId("com.android.application") {
-        enforceCompileSdk36()
-    }
-
-    subproject.plugins.withId("com.android.library") {
-        enforceCompileSdk36()
-    }
-}
-
 tasks.register("clean", Delete) {
     delete rootProject.layout.buildDirectory
 }

@@ -24,6 +24,7 @@ jobs:
     env:
       # Gradle's debug signing config and the SHA-1 report must use the same persistent keystore.
       ANDROID_USER_HOME: ${{ github.workspace }}/.android-user-home
+      PYRAMID_BROWSER_OAUTH_KEYSTORE: ${{ github.workspace }}/.android-user-home/debug.keystore
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -101,6 +102,9 @@ jobs:
 
       - name: Resolve dependencies
         run: flutter pub get
+
+      - name: Patch Flutter plugin Android compile SDKs
+        run: python scripts/patch_android_plugin_compile_sdk.py
 
       - name: Generate Drift database code
         run: dart run build_runner build

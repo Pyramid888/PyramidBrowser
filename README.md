@@ -13,7 +13,7 @@ Chaque workflow lance `flutter create .` (non destructif), `flutter pub get`, pu
 ## GitHub Actions (APK / IPA / EXE)
 The `Build PyramidBrowser` workflow runs automatically on pushes to `main` and can also be started manually from the Actions tab.
 
-After an Android run, download the artifact `PyramidBrowser-Google-OAuth-SHA1` or copy the SHA-1 shown in the run summary. Create the Android OAuth client in Google Cloud with package name `com.pyramid.browser` and that exact release signing SHA-1. The workflow keeps one signing keystore and uses it for both the fingerprint report and the release APKs. If you later switch to a Play App Signing or your own release keystore, register that certificate's SHA-1 as well.
+The Android job patches cached Flutter plugin Gradle files to compile against SDK 36. It signs release APKs with one cached keystore so the fingerprint shown in the Actions summary is exactly the fingerprint used by those APKs.\n\nAfter an Android run, download the artifact `PyramidBrowser-Google-OAuth-SHA1` or copy the SHA-1 shown in the run summary. Create the Android OAuth client in Google Cloud with package name `com.pyramid.browser` and that exact release signing SHA-1. The workflow keeps one signing keystore and uses it for both the fingerprint report and the release APKs. If you later switch to a Play App Signing or your own release keystore, register that certificate's SHA-1 as well.
 
 The Android application ID and iOS bundle identifier are both `com.pyramid.browser`. The iOS artifact is unsigned and needs Apple signing assets before installation or App Store distribution.
 
@@ -22,7 +22,9 @@ The Android application ID and iOS bundle identifier are both `com.pyramid.brows
 flutter create --org com.pyramid --project-name pyramid_browser --platforms=android,ios,windows .
 python -m pip install Pillow
 python scripts/generate_platform_icons.py
-flutter pub get && dart run build_runner build
+flutter pub get
+python scripts/patch_android_plugin_compile_sdk.py
+dart run build_runner build
 flutter run
 ```
 Si `flutter create` génère des `*.gradle.kts` côté Android, supprimez-les (le projet utilise les `build.gradle` Groovy). L'identifiant Android/iOS est `com.pyramid.browser`.
