@@ -79,6 +79,14 @@ class WebView2WindowsEngine implements BrowserEngineController {
 
   String get runtimeVersion => _runtimeVersion ?? '';
 
+  Iterable<WebViewEnvironment> get _allEnvironments sync* {
+    if (_environment != null) yield _environment!;
+    yield* _containerEnvironments.values;
+    for (final tab in _tabs.values) {
+      if (tab.privateEnvironment != null) yield tab.privateEnvironment!;
+    }
+  }
+
   @override
   Future<void> initialize(EngineConfig config) async {
     if (_initialized) {
@@ -349,7 +357,9 @@ class WebView2WindowsEngine implements BrowserEngineController {
       } catch (_) {}
     }
     try {
-      await CookieManager.instance().deleteAllCookies();
+      for (final environment in _allEnvironments) {
+        await CookieManager.instance(webViewEnvironment: environment).deleteAllCookies();
+      }
       await InAppWebViewController.clearAllCache(includeDiskFiles: true);
     } catch (_) {}
   }
@@ -406,7 +416,23 @@ class WebView2WindowsEngine implements BrowserEngineController {
 
   @override
   Future<void> enterPip(String tabId) async {
-    await _tabs[tabId]?.controller?.closeAllMediaPresentations();
+    final controller = _tabs[tabId]?.controller;
+    if (controller == null) return;
+    try {
+      await controller.evaluateJavascript(source: '''
+        (async () => {
+          const videos = Array.from(document.querySelectorAll('video'));
+          const video = videos.find((item) => !item.paused && item.readyState >= 2) || videos[0];
+          if (!video || !document.pictureInPictureEnabled || !video.requestPictureInPicture) {
+            return false;
+          }
+          await video.requestPictureInPicture();
+          return true;
+        })()
+      ''');
+    } catch (_) {
+      _events.add(const EngineNotice('Le mode Picture-in-Picture n’est pas disponible pour cette page.'));
+    }
   }
 
   @override
