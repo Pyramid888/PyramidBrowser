@@ -401,7 +401,7 @@ class WebView2WindowsEngine implements BrowserEngineController {
 
   @override
   Future<void> setSitePermission(String host, String type, String value) async {
-    _permissions['\${host.toLowerCase()}|\${type.toLowerCase()}'] = value.toLowerCase();
+    _permissions['${host.toLowerCase()}|${type.toLowerCase()}'] = value.toLowerCase();
   }
 
   @override
@@ -464,7 +464,7 @@ class WebView2WindowsEngine implements BrowserEngineController {
       if (config.textScale != 1.0) {
         final scale = config.textScale.clamp(0.7, 1.8);
         await c.evaluateJavascript(source: '''
-          document.documentElement.style.setProperty('font-size', '\${(scale * 100).round()}%', 'important');
+          document.documentElement.style.setProperty('font-size', '${(scale * 100).round()}%', 'important');
         ''');
       }
     } catch (_) {}
@@ -619,7 +619,7 @@ class _WebView2TabView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return InAppWebView(
-      key: ValueKey<String>('webview2-native-\${tab.id}'),
+      key: ValueKey<String>('webview2-native-${tab.id}'),
       webViewEnvironment: tab.environment,
       keepAlive: tab.keepAlive,
       initialUrlRequest: tab.url.isEmpty ? null : URLRequest(url: WebUri(tab.url)),
