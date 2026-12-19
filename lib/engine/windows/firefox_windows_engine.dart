@@ -25,7 +25,7 @@ int _enumProc(int hwnd, int lParam) {
   GetWindowThreadProcessId(hwnd, pid);
   final same = pid.value == _enumPid;
   calloc.free(pid);
-  if (same && IsWindowVisible(hwnd) != 0) {
+  if (same) {
     final buf = wsalloc(256);
     GetClassName(hwnd, buf, 256);
     final cls = buf.toDartString();
@@ -140,10 +140,12 @@ const t = [...gBrowser.tabs].find(x => x.getAttribute('pyr-id') === id);
     _proc = await Process.start(
       exe,
       ['-no-remote', '-new-instance', '-profile', profile.path, '-marionette', '-remote-allow-system-access', 'about:blank'],
-      mode: ProcessStartMode.detachedWithStdio,
+      mode: ProcessStartMode.normal,
     );
+    _proc!.stdout.listen((_) {});
+    _proc!.stderr.listen((_) {});
     final m = MarionetteClient();
-    await m.connect();
+    await m.connect(timeout: const Duration(seconds: 20));
     _m = m;
     await m.send('WebDriver:NewSession', {'capabilities': {}});
     await m.send('Marionette:SetContext', {'value': 'chrome'});
@@ -231,11 +233,15 @@ return 1;''');
     _parentHwnd = FindWindow(cls, nullptr);
     free(cls);
     if (_parentHwnd == 0) throw Exception('Fenêtre Flutter introuvable.');
-    ShowWindow(_ffHwnd, SW_RESTORE);
+    ShowWindow(_ffHwnd, SW_HIDE);
     var style = GetWindowLongPtr(_ffHwnd, GWL_STYLE);
     style &= ~(WS_POPUP | WS_CAPTION | WS_THICKFRAME | WS_SYSMENU | WS_MINIMIZEBOX | WS_MAXIMIZEBOX | WS_BORDER | WS_DLGFRAME);
-    style |= WS_CHILD | WS_VISIBLE | WS_CLIPSIBLINGS | WS_CLIPCHILDREN;
+    style |= WS_CHILD | WS_CLIPSIBLINGS | WS_CLIPCHILDREN;
     SetWindowLongPtr(_ffHwnd, GWL_STYLE, style);
+    var extendedStyle = GetWindowLongPtr(_ffHwnd, GWL_EXSTYLE);
+    extendedStyle &= ~WS_EX_APPWINDOW;
+    extendedStyle |= WS_EX_TOOLWINDOW;
+    SetWindowLongPtr(_ffHwnd, GWL_EXSTYLE, extendedStyle);
     SetParent(_ffHwnd, _parentHwnd);
     SetWindowPos(_ffHwnd, 0, 0, 0, 10, 10, SWP_NOACTIVATE | SWP_FRAMECHANGED | SWP_NOZORDER);
     _applyBounds();
