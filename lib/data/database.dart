@@ -8,6 +8,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:sqlcipher_flutter_libs/sqlcipher_flutter_libs.dart';
 import 'package:sqlite3/open.dart' as sqlite3_open;
 import 'cipher.dart';
+import 'pyramid_vault.dart';
 
 part 'database.g.dart';
 
@@ -124,7 +125,20 @@ class SitePermRows extends Table {
   SitePermRows,
 ])
 class AppDatabase extends _$AppDatabase {
-  AppDatabase(super.e);
+  final File databaseFile;
+  final File sealedDatabaseFile;
+  final String profileId;
+
+  AppDatabase(super.e, this.databaseFile, this.sealedDatabaseFile, this.profileId);
+
+  Future<void> closeAndSeal() async {
+    await close();
+    await PyramidVault.sealFile(
+      clearFile: databaseFile,
+      sealedFile: sealedDatabaseFile,
+      purpose: 'drift-database-$profileId',
+    );
+  }
 
   @override
   int get schemaVersion => 2;
@@ -149,6 +163,12 @@ class AppDatabase extends _$AppDatabase {
     final dir = await getApplicationSupportDirectory();
     await dir.create(recursive: true);
     final file = File(p.join(dir.path, profile == 'default' ? 'pyramid.db' : 'pyramid_$profile.db'));
+    final sealedFile = File('${file.path}.pvlt');
+    await PyramidVault.restoreFile(
+      sealedFile: sealedFile,
+      clearFile: file,
+      purpose: 'drift-database-$profile',
+    );
     final hex = KeyVault.hex(key);
     final executor = NativeDatabase.createInBackground(
       file,
@@ -166,9 +186,11 @@ class AppDatabase extends _$AppDatabase {
           rawDb.execute("PRAGMA key = \"x'$hex'\";");
           rawDb.execute('PRAGMA cipher_memory_security = ON;');
         }
-        rawDb.execute('PRAGMA journal_mode = WAL;');
+        rawDb.execute('PRAGMA journal_mode = DELETE;');
+        rawDb.execute('PRAGMA secure_delete = ON;');
+        rawDb.execute('PRAGMA temp_store = MEMORY;');
       },
     );
-    return AppDatabase(executor);
+    return AppDatabase(executor, file, sealedFile, profile);
   }
 }
