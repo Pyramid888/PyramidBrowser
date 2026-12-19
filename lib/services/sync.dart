@@ -195,7 +195,7 @@ class SyncService {
   }
 
   Future<void> heartbeat() async {
-    if (!_ready) return;
+    if (!_ready || driveVault != null) return;
     try {
       await http.put(_u('/v1/devices/$_uid/${Uri.encodeComponent(device)}'), headers: _h).timeout(const Duration(seconds: 10));
     } catch (_) {}
