@@ -5,6 +5,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
+import 'package:crypto/crypto.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
@@ -17,6 +18,8 @@ import 'windows/webview2_profile_vault.dart';
 class WebView2WindowsEngine implements BrowserEngineController {
   final StreamController<EngineEvent> _events = StreamController<EngineEvent>.broadcast();
   final Map<String, _WebView2Tab> _tabs = {};
+  final Map<String, WebViewEnvironment> _containerEnvironments = {};
+  final Map<String, WebView2ProfileVault> _containerVaults = {};
   final Map<String, String> _permissions = {};
   final _WindowsExtensionApi _extensions = _WindowsExtensionApi();
 
@@ -136,6 +139,29 @@ class WebView2WindowsEngine implements BrowserEngineController {
     );
   }
 
+  Future<WebViewEnvironment> _environmentFor(String? containerId) async {
+    if (containerId == null || containerId.isEmpty) return _environment!;
+
+    final existing = _containerEnvironments[containerId];
+    if (existing != null) return existing;
+
+    final support = await getApplicationSupportDirectory();
+    final directoryName = sha256.convert(utf8.encode(containerId)).toString().substring(0, 24);
+    final root = Directory(p.join(support.path, 'webview2-containers'));
+    final profileDirectory = Directory(p.join(root.path, directoryName));
+    final vault = WebView2ProfileVault(
+      profileDirectory: profileDirectory,
+      vaultFile: File(p.join(root.path, '$directoryName.pvlt')),
+      masterKey: await KeyVault.masterKey(),
+    );
+    await vault.restore();
+
+    final environment = await _createEnvironment(profileDirectory.path);
+    _containerVaults[containerId] = vault;
+    _containerEnvironments[containerId] = environment;
+    return environment;
+  }
+
   @override
   Future<void> applyConfig(EngineConfig config) async {
     _config = config;
@@ -160,13 +186,14 @@ class WebView2WindowsEngine implements BrowserEngineController {
       await privateDirectory.create(recursive: true);
       privateEnvironment = await _createEnvironment(privateDirectory.path);
     }
+    final tabEnvironment = privateEnvironment ?? await _environmentFor(containerId);
     _tabs[id] = _WebView2Tab(
       id: id,
       secret: secret,
       desktopMode: desktopMode,
       url: url ?? '',
       containerId: containerId,
-      environment: privateEnvironment ?? _environment!,
+      environment: tabEnvironment,
       privateEnvironment: privateEnvironment,
       privateDirectory: privateDirectory,
     );
@@ -407,7 +434,15 @@ class WebView2WindowsEngine implements BrowserEngineController {
     }
     await _environment?.dispose();
     _environment = null;
+    for (final environment in _containerEnvironments.values) {
+      await environment.dispose();
+    }
+    _containerEnvironments.clear();
     if (_profileVault != null) await _profileVault!.seal();
+    for (final vault in _containerVaults.values) {
+      await vault.seal();
+    }
+    _containerVaults.clear();
     if (_privateRoot != null && await _privateRoot!.exists()) {
       await _privateRoot!.delete(recursive: true);
     }
