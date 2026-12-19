@@ -264,7 +264,7 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
         child: tab.thumbnail != null ? Image.memory(tab.thumbnail!, fit: BoxFit.cover, alignment: Alignment.topLeft, gaplessPlayback: true) : null,
       );
     }
-    return KeyedSubtree(key: const ValueKey('gecko-viewport'), child: ref.read(engineProvider).buildView(tab.id));
+    return KeyedSubtree(key: const ValueKey('webview2-viewport'), child: ref.read(engineProvider).buildView(tab.id));
   }
 }
 
