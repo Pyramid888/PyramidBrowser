@@ -247,24 +247,50 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
 
   Widget _content(TabState? tab, bool overlay) {
     if (tab == null) return const HomeView(desktop: true);
-    if (tab.showHome) return HomeView(desktop: true, key: ValueKey('home-${tab.id}'));
+    final state = ref.watch(browserProvider);
+    final partner = tab.splitWith == null ? null : state.tabById(tab.splitWith);
+
+    if (partner != null && !tab.showHome && !partner.showHome && !tab.sleeping && !partner.sleeping) {
+      return Row(
+        children: [
+          Expanded(child: _tabContent(tab, overlay)),
+          VerticalDivider(width: 1, color: Theme.of(context).colorScheme.outlineVariant),
+          Expanded(child: _tabContent(partner, overlay)),
+        ],
+      );
+    }
+    return _tabContent(tab, overlay);
+  }
+
+  Widget _tabContent(TabState tab, bool overlay) {
+    if (tab.showHome) {
+      return HomeView(desktop: true, key: ValueKey('home-${tab.id}'));
+    }
     if (tab.sleeping) {
       return Center(
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           const Icon(Icons.bedtime_rounded, size: 52),
           const SizedBox(height: 10),
           const Text('Onglet en veille'),
-          TextButton(onPressed: () => ref.read(browserProvider.notifier).selectTab(tab.id), child: const Text('Réactiver')),
+          TextButton(
+            onPressed: () => ref.read(browserProvider.notifier).selectTab(tab.id),
+            child: const Text('Réactiver'),
+          ),
         ]),
       );
     }
     if (overlay) {
       return Container(
         color: Theme.of(context).colorScheme.surface,
-        child: tab.thumbnail != null ? Image.memory(tab.thumbnail!, fit: BoxFit.cover, alignment: Alignment.topLeft, gaplessPlayback: true) : null,
+        child: tab.thumbnail == null
+            ? null
+            : Image.memory(tab.thumbnail!, fit: BoxFit.cover, alignment: Alignment.topLeft, gaplessPlayback: true),
       );
     }
-    return KeyedSubtree(key: const ValueKey('webview2-viewport'), child: ref.read(engineProvider).buildView(tab.id));
+    return KeyedSubtree(
+      key: ValueKey('webview2-viewport-${tab.id}'),
+      child: ref.read(engineProvider).buildView(tab.id),
+    );
   }
 }
 
