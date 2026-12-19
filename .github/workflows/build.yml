@@ -76,7 +76,7 @@ jobs:
           set +o pipefail
           yes | "$SDKMANAGER" --licenses >/dev/null
           set -o pipefail
-          "$SDKMANAGER" --channel=3 --install "platforms;android-37"
+          "$SDKMANAGER" --channel=3 --install "platforms;android-37.1"
 
 
       - name: Generate missing Flutter platform scaffolding
