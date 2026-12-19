@@ -162,6 +162,36 @@ class AppServices {
     await old.db.close();
   }
 
+  static Future<void> shutdown() async {
+    final services = _instance;
+    if (services == null) return;
+
+    final initialization = _engineInitialization;
+    if (initialization != null) {
+      try {
+        await initialization;
+      } catch (_) {
+        // Le moteur peut ne pas avoir terminé son initialisation.
+      }
+    }
+
+    final pendingEvents = _pendingEngineEvents;
+    _pendingEngineEvents = null;
+    if (pendingEvents != null) {
+      await pendingEvents.cancel();
+    }
+
+    try {
+      await services.engine.dispose();
+    } finally {
+      await services.db.close();
+      _instance = null;
+      _pendingEngine = null;
+      _pendingEngineConfig = null;
+      _engineInitialization = null;
+    }
+  }
+
   static Future<void> _applyStoredPermissions(AppServices s) async {
     for (final p in await s.permissions.all()) {
       await s.engine.setSitePermission(p.host, p.type, p.value);
