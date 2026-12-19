@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../engine/browser_engine_controller.dart';
+import '../data/cipher.dart';
 import 'js_assets.dart';
 import 'translator.dart';
 
@@ -10,7 +11,8 @@ import 'translator.dart';
 class PageTools {
   final BrowserEngineController engine;
   final SharedPreferences prefs;
-  PageTools(this.engine, this.prefs);
+  final FieldCipher cipher;
+  PageTools(this.engine, this.prefs, this.cipher);
 
   Future<dynamic> _eval(String tabId, String js) async {
     final r = await engine.evaluate(tabId, js);
@@ -43,7 +45,7 @@ class PageTools {
   // ------------------------------------------------------------------ masquage manuel des distractions
   Map<String, List<String>> _hidden() {
     try {
-      final m = jsonDecode(prefs.getString('hidden_rules') ?? '{}') as Map<String, dynamic>;
+      final m = jsonDecode(cipher.decrypt(prefs.getString('hidden_rules') ?? '{}')) as Map<String, dynamic>;
       return m.map((k, v) => MapEntry(k, (v as List).map((e) => '$e').toList()));
     } catch (_) {
       return {};
@@ -59,7 +61,7 @@ class PageTools {
     } else {
       m[host] = selectors;
     }
-    await prefs.setString('hidden_rules', jsonEncode(m));
+    await prefs.setString('hidden_rules', cipher.encrypt(jsonEncode(m)));
   }
 
   Map<String, List<String>> allHidden() => _hidden();
