@@ -76,7 +76,7 @@ jobs:
           set +o pipefail
           yes | "$SDKMANAGER" --licenses >/dev/null
           set -o pipefail
-          "$SDKMANAGER" --install "platforms;android-36"
+          "$SDKMANAGER" --install "platforms;android-37"
 
 
       - name: Generate missing Flutter platform scaffolding
@@ -219,8 +219,22 @@ jobs:
           cd ios
           pod install --repo-update
 
-      - name: Build iOS without code signing
-        run: flutter build ios --release --no-codesign
+      - name: Configure iOS release without signing
+        run: flutter build ios --release --config-only
+
+      - name: Build iOS app without a development team
+        run: |
+          xcodebuild \
+            -workspace ios/Runner.xcworkspace \
+            -scheme Runner \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY='' \
+            DEVELOPMENT_TEAM='' \
+            build
 
       - name: Package unsigned IPA
         run: |
