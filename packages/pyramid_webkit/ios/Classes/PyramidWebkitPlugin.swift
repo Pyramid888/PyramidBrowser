@@ -392,6 +392,20 @@ public class PyramidWebkitPlugin: NSObject, FlutterPlugin, FlutterStreamHandler 
         let a = call.arguments as? [String: Any] ?? [:]
         let id = a["id"] as? String ?? ""
         switch call.method {
+        case "protectPath":
+            guard let path = a["path"] as? String else {
+                result(FlutterError(code: "vault_path", message: "Chemin de fichier manquant.", details: nil))
+                return
+            }
+            do {
+                try FileManager.default.setAttributes(
+                    [.protectionKey: FileProtectionType.complete],
+                    ofItemAtPath: path
+                )
+                result(true)
+            } catch {
+                result(FlutterError(code: "vault_protection", message: error.localizedDescription, details: nil))
+            }
         case "shutdown":
             for tab in tabs.values {
                 tab.webView.stopLoading()
