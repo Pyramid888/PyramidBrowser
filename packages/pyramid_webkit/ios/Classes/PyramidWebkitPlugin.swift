@@ -326,7 +326,7 @@ public class PyramidWebkitPlugin: NSObject, FlutterPlugin, FlutterStreamHandler 
     var extRuleLists: [String: WKContentRuleList] = [:]
     var rulesCompiling = false
     let extDir: URL
-    var sitePerms: [String: String] = UserDefaults.standard.dictionary(forKey: "pyr_perms") as? [String: String] ?? [:]
+    var sitePerms: [String: String] = [:]
 
     func perm(_ host: String, _ type: String) -> String? { sitePerms["\(host)|\(type)"] }
 
@@ -387,6 +387,18 @@ public class PyramidWebkitPlugin: NSObject, FlutterPlugin, FlutterStreamHandler 
         let a = call.arguments as? [String: Any] ?? [:]
         let id = a["id"] as? String ?? ""
         switch call.method {
+        case "shutdown":
+            for tab in tabs.values {
+                tab.webView.stopLoading()
+                tab.webView.navigationDelegate = nil
+                tab.webView.uiDelegate = nil
+                tab.webView.removeFromSuperview()
+            }
+            tabs.removeAll()
+            sitePerms.removeAll()
+            URLCache.shared.removeAllCachedResponses()
+            HTTPCookieStorage.shared.removeCookies(since: Date(timeIntervalSince1970: 0))
+            result(nil)
         case "init", "applyConfig":
             applyConfig(a)
             result(nil)
@@ -470,7 +482,6 @@ public class PyramidWebkitPlugin: NSObject, FlutterPlugin, FlutterStreamHandler 
             let key = "\(a["host"] as? String ?? "")|\(a["type"] as? String ?? "")"
             let v = a["value"] as? String ?? "ask"
             if v == "ask" { sitePerms.removeValue(forKey: key) } else { sitePerms[key] = v }
-            UserDefaults.standard.set(sitePerms, forKey: "pyr_perms")
             result(nil)
         case "pip": result(nil)
         case "pinShortcut": result(false)
