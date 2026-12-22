@@ -57,7 +57,7 @@ class PyramidVault {
 
     RandomAccessFile? handle;
     try {
-      handle = await file.open(mode: FileMode.readWrite);
+      handle = await file.open(mode: FileMode.writeOnly);
       final length = await handle.length();
       final zeros = Uint8List(64 * 1024);
       await handle.setPosition(0);
