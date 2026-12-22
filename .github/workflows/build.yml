@@ -113,6 +113,9 @@ jobs:
       - name: Generate Drift database code
         run: dart run build_runner build
 
+      - name: Test PyramidVault encrypted preferences
+        run: flutter test test/pyramid_vault_preferences_test.dart
+
       - name: Export release signing SHA-1 for Google OAuth
         shell: bash
         run: |
