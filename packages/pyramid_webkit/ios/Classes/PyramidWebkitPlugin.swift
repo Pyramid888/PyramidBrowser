@@ -58,12 +58,9 @@ final class WebTab: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMessag
         let conf = WKWebViewConfiguration()
         if secret {
             conf.websiteDataStore = WKWebsiteDataStore.nonPersistent()
-        } else if !container.isEmpty, #available(iOS 17.0, *) {
-            conf.websiteDataStore = WKWebsiteDataStore(forIdentifier: PyramidWebkitPlugin.containerUUID(container))
-        } else if !container.isEmpty {
-            conf.websiteDataStore = WKWebsiteDataStore.nonPersistent()
         } else {
-            conf.websiteDataStore = WKWebsiteDataStore.default()
+            let storageId = container.isEmpty ? "standard" : "container-\(container)"
+            conf.websiteDataStore = PyramidWebkitPlugin.ephemeralStore(for: storageId)
         }
         conf.allowsInlineMediaPlayback = true
         conf.mediaTypesRequiringUserActionForPlayback = []
@@ -317,6 +314,14 @@ final class WebTab: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMessag
 // ================================================================================== plugin
 public class PyramidWebkitPlugin: NSObject, FlutterPlugin, FlutterStreamHandler {
     static var shared: PyramidWebkitPlugin?
+    private static var ephemeralStores: [String: WKWebsiteDataStore] = [:]
+
+    static func ephemeralStore(for identifier: String) -> WKWebsiteDataStore {
+        if let existing = ephemeralStores[identifier] { return existing }
+        let store = WKWebsiteDataStore.nonPersistent()
+        ephemeralStores[identifier] = store
+        return store
+    }
     var sink: FlutterEventSink?
     var tabs: [String: WebTab] = [:]
     var cfg = EngineConfigSwift()
@@ -396,6 +401,7 @@ public class PyramidWebkitPlugin: NSObject, FlutterPlugin, FlutterStreamHandler 
             }
             tabs.removeAll()
             sitePerms.removeAll()
+            PyramidWebkitPlugin.ephemeralStores.removeAll()
             URLCache.shared.removeAllCachedResponses()
             HTTPCookieStorage.shared.removeCookies(since: Date(timeIntervalSince1970: 0))
             result(nil)
