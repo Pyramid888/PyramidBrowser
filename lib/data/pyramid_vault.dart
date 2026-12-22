@@ -8,6 +8,7 @@ import 'package:cryptography/cryptography.dart' as cryptography;
 import 'package:encrypt/encrypt.dart' as enc;
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
+import 'package:flutter/services.dart';
 
 import 'cipher.dart';
 
@@ -30,15 +31,28 @@ class PyramidVault {
   static const String _associatedData = 'PyramidBrowser/PyramidVault/root-key/v1';
 
   static final Random _random = Random.secure();
+  static const MethodChannel _platformChannel = MethodChannel('pyramid/engine');
   static Uint8List? _masterKey;
   static File? _vaultFile;
 
   static bool get isUnlocked => _masterKey != null;
   static bool get isConfigured => _vaultFile != null && _vaultFile!.existsSync();
 
+  static Future<void> protectPath(String path) async {
+    if (!Platform.isIOS) return;
+    final protected = await _platformChannel.invokeMethod<bool>(
+      'protectPath',
+      {'path': path},
+    );
+    if (protected != true) {
+      throw const PyramidVaultException('La protection des fichiers iOS n’a pas pu être appliquée.');
+    }
+  }
+
   static Future<File> _file() async {
     final support = await getApplicationSupportDirectory();
     await support.create(recursive: true);
+    await protectPath(support.path);
     final file = File(p.join(support.path, 'pyramid-vault.pvlt'));
     _vaultFile = file;
     return file;
@@ -99,6 +113,8 @@ class PyramidVault {
 
     final temporary = File('${file.path}.tmp');
     try {
+      await temporary.create(recursive: true);
+      await protectPath(temporary.path);
       await temporary.writeAsString(jsonEncode(document), flush: true);
       if (await file.exists()) await file.delete();
       await temporary.rename(file.path);
@@ -249,6 +265,8 @@ class PyramidVault {
       'mac': base64Encode(box.mac.bytes),
     };
     final temporary = File('${file.path}.tmp');
+    await temporary.create(recursive: true);
+    await protectPath(temporary.path);
     await temporary.writeAsString(jsonEncode(document), flush: true);
     if (await file.exists()) await file.delete();
     await temporary.rename(file.path);
@@ -329,6 +347,8 @@ class PyramidVault {
     final input = await sealedFile.open();
     final temporary = File('${clearFile.path}.restore.tmp');
     final output = await temporary.open(mode: FileMode.write);
+    await protectPath(temporary.path);
+    await protectPath(clearFile.path);
     try {
       final magic = await _readExact(input, 7);
       if (ascii.decode(magic) != 'PVFILE1') {
@@ -406,6 +426,7 @@ class PyramidVault {
     final input = await clearFile.open();
     final temporary = File('${sealedFile.path}.tmp');
     final output = await temporary.open(mode: FileMode.write);
+    await protectPath(temporary.path);
     try {
       await output.writeFrom(ascii.encode('PVFILE1'));
       await output.writeFrom(salt);
