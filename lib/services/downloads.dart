@@ -7,6 +7,7 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import '../core/utils.dart';
 import '../data/models.dart';
+import '../data/pyramid_vault.dart';
 import '../data/repositories.dart';
 
 class _Job {
@@ -26,34 +27,63 @@ class DownloadsNotifier extends StateNotifier<List<DownloadItem>> {
     headers: {'User-Agent': 'Mozilla/5.0 (PyramidBrowser)'},
   ));
   final Map<int, _Job> _jobs = {};
+  final Map<int, Future<void>> _running = {};
+  bool _locking = false;
 
   DownloadsNotifier(this.repo) : super(const []);
 
   Future<void> load() async {
+    _locking = false;
     final items = await repo.all();
-    state = [
-      for (final d in items)
-        (d.status == DownloadStatus.running || d.status == DownloadStatus.queued)
-            ? d.copyWith(status: DownloadStatus.paused)
-            : d
-    ];
+    final directory = await _saveDir();
+    final restored = <DownloadItem>[];
+
+    for (final original in items) {
+      var item = original;
+      final oldPath = File(item.savePath);
+      final oldPart = File('${item.savePath}.part');
+      final privatePath = _uniquePath(directory, item.fileName);
+      final isPrivate = p.isWithin(directory.path, p.normalize(item.savePath));
+
+      if (!isPrivate) {
+        final destination = privatePath;
+        if (await oldPath.exists()) {
+          await oldPath.copy(destination);
+          await oldPath.delete();
+        }
+        if (await oldPart.exists()) {
+          await oldPart.copy('${destination}.part');
+          await oldPart.delete();
+        }
+        item = item.copyWith(savePath: destination, fileName: p.basename(destination));
+        await repo.save(item);
+      }
+
+      await PyramidVault.restoreFile(
+        sealedFile: File('${item.savePath}.pvlt'),
+        clearFile: File(item.savePath),
+        purpose: 'download-${item.id}',
+      );
+      await PyramidVault.restoreFile(
+        sealedFile: File('${item.savePath}.part.pvlt'),
+        clearFile: File('${item.savePath}.part'),
+        purpose: 'download-${item.id}-part',
+      );
+
+      restored.add(
+        (item.status == DownloadStatus.running || item.status == DownloadStatus.queued)
+            ? item.copyWith(status: DownloadStatus.paused)
+            : item,
+      );
+    }
+    state = restored;
   }
 
   Future<Directory> _saveDir() async {
-    Directory? d;
-    try {
-      if (Platform.isWindows) {
-        d = await getDownloadsDirectory();
-      } else if (Platform.isAndroid) {
-        final ext = await getExternalStorageDirectory();
-        if (ext != null) d = Directory(p.join(ext.path, 'Download'));
-      } else {
-        d = await getApplicationDocumentsDirectory();
-      }
-    } catch (_) {}
-    d ??= await getApplicationDocumentsDirectory();
-    await d.create(recursive: true);
-    return d;
+    final support = await getApplicationSupportDirectory();
+    final directory = Directory(p.join(support.path, 'pyramid-downloads'));
+    await directory.create(recursive: true);
+    return directory;
   }
 
   String _uniquePath(Directory dir, String name) {
@@ -70,9 +100,23 @@ class DownloadsNotifier extends StateNotifier<List<DownloadItem>> {
 
   /// Enregistre des octets (PDF exporté, fichier reçu via Drop) dans le dossier de téléchargements.
   Future<String> saveBytes(String name, List<int> bytes) async {
+    if (_locking) throw StateError('PyramidVault est en cours de verrouillage.');
     final dir = await _saveDir();
     final path = _uniquePath(dir, sanitizeFileName(name));
-    await File(path).writeAsBytes(bytes);
+    await File(path).writeAsBytes(bytes, flush: true);
+    final id = await repo.insert('pyramid-local://document', p.basename(path), path);
+    final item = DownloadItem(
+      id: id,
+      url: 'pyramid-local://document',
+      fileName: p.basename(path),
+      savePath: path,
+      totalBytes: bytes.length,
+      receivedBytes: bytes.length,
+      status: DownloadStatus.completed,
+      createdAt: DateTime.now(),
+    );
+    await repo.save(item);
+    state = [item, ...state];
     return path;
   }
 
@@ -92,8 +136,17 @@ class DownloadsNotifier extends StateNotifier<List<DownloadItem>> {
       createdAt: DateTime.now(),
     );
     state = [item, ...state];
-    unawaited(_run(id, headers: headers));
+    _start(id, headers: headers);
     return id;
+  }
+
+  void _start(int id, {Map<String, String>? headers}) {
+    if (_locking || _running.containsKey(id)) return;
+    final task = _run(id, headers: headers);
+    _running[id] = task;
+    task.whenComplete(() {
+      _running.remove(id);
+    });
   }
 
   DownloadItem? _get(int id) {
@@ -188,6 +241,8 @@ class DownloadsNotifier extends StateNotifier<List<DownloadItem>> {
         _set(u);
         await repo.save(u);
       }
+    } finally {
+      _jobs.remove(id);
     }
   }
 
@@ -201,10 +256,11 @@ class DownloadsNotifier extends StateNotifier<List<DownloadItem>> {
   }
 
   Future<void> resume(int id) async {
+    if (_locking) return;
     final cur = _get(id);
     if (cur == null) return;
     if (cur.status == DownloadStatus.paused || cur.status == DownloadStatus.failed || cur.status == DownloadStatus.canceled) {
-      unawaited(_run(id));
+      _start(id);
     }
   }
 
@@ -246,6 +302,46 @@ class DownloadsNotifier extends StateNotifier<List<DownloadItem>> {
     if (cur != null && cur.status == DownloadStatus.completed) {
       await OpenFilex.open(cur.savePath);
     }
+  }
+
+  Future<void> lockAndSeal() async {
+    if (_locking) return;
+    _locking = true;
+
+    for (final job in _jobs.values) {
+      job.userStopped = false;
+      job.token?.cancel('PyramidVault lock');
+    }
+
+    final active = _running.values.toList();
+    if (active.isNotEmpty) {
+      await Future.wait(active.map((task) async {
+        try {
+          await task;
+        } catch (_) {}
+      }));
+    }
+
+    for (final item in state) {
+      final mainFile = File(item.savePath);
+      final partFile = File('${item.savePath}.part');
+      if (await mainFile.exists()) {
+        await PyramidVault.sealFile(
+          clearFile: mainFile,
+          sealedFile: File('${item.savePath}.pvlt'),
+          purpose: 'download-${item.id}',
+        );
+      }
+      if (await partFile.exists()) {
+        await PyramidVault.sealFile(
+          clearFile: partFile,
+          sealedFile: File('${item.savePath}.part.pvlt'),
+          purpose: 'download-${item.id}-part',
+        );
+      }
+    }
+
+    state = const [];
   }
 
   bool get hasActive => state.any((d) => d.isActive);
