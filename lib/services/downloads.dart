@@ -21,6 +21,7 @@ class _Job {
 
 class DownloadsNotifier extends StateNotifier<List<DownloadItem>> {
   final DownloadRepository repo;
+  final String profileId;
   final Dio _dio = Dio(BaseOptions(
     connectTimeout: const Duration(seconds: 20),
     followRedirects: true,
@@ -30,7 +31,10 @@ class DownloadsNotifier extends StateNotifier<List<DownloadItem>> {
   final Map<int, Future<void>> _running = {};
   bool _locking = false;
 
-  DownloadsNotifier(this.repo) : super(const []);
+  DownloadsNotifier(this.repo, this.profileId) : super(const []);
+
+  String _purpose(int id, {bool partial = false}) =>
+      'download-$profileId-$id${partial ? '-part' : ''}';
 
   Future<void> load() async {
     _locking = false;
@@ -62,12 +66,12 @@ class DownloadsNotifier extends StateNotifier<List<DownloadItem>> {
       await PyramidVault.restoreFile(
         sealedFile: File('${item.savePath}.pvlt'),
         clearFile: File(item.savePath),
-        purpose: 'download-${item.id}',
+        purpose: _purpose(item.id),
       );
       await PyramidVault.restoreFile(
         sealedFile: File('${item.savePath}.part.pvlt'),
         clearFile: File('${item.savePath}.part'),
-        purpose: 'download-${item.id}-part',
+        purpose: _purpose(item.id, partial: true),
       );
 
       restored.add(
@@ -81,7 +85,8 @@ class DownloadsNotifier extends StateNotifier<List<DownloadItem>> {
 
   Future<Directory> _saveDir() async {
     final support = await getApplicationSupportDirectory();
-    final directory = Directory(p.join(support.path, 'pyramid-downloads'));
+    final safeProfile = p.basename(profileId.replaceAll(RegExp(r'[^A-Za-z0-9._-]'), '_'));
+    final directory = Directory(p.join(support.path, 'pyramid-downloads', safeProfile));
     await directory.create(recursive: true);
     await PyramidVault.protectPath(directory.path);
     return directory;
@@ -332,14 +337,14 @@ class DownloadsNotifier extends StateNotifier<List<DownloadItem>> {
           await PyramidVault.sealFile(
             clearFile: mainFile,
             sealedFile: File('${item.savePath}.pvlt'),
-            purpose: 'download-${item.id}',
+            purpose: _purpose(item.id),
           );
         }
         if (await partFile.exists()) {
           await PyramidVault.sealFile(
             clearFile: partFile,
             sealedFile: File('${item.savePath}.part.pvlt'),
-            purpose: 'download-${item.id}-part',
+            purpose: _purpose(item.id, partial: true),
           );
         }
       }
