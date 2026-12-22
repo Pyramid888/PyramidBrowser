@@ -446,7 +446,6 @@ class WebView2WindowsEngine implements BrowserEngineController {
   @override
   Future<void> dispose() async {
     if (_disposed) return;
-    _disposed = true;
     for (final id in _tabs.keys.toList()) {
       await closeTab(id);
     }
@@ -470,6 +469,7 @@ class WebView2WindowsEngine implements BrowserEngineController {
     }
     await _events.close();
     _initialized = false;
+    _disposed = true;
   }
 
   Future<void> _onWebViewCreated(_WebView2Tab tab, InAppWebViewController controller) async {
