@@ -178,6 +178,41 @@ class PyramidVault {
     return Uint8List.fromList(key);
   }
 
+  static bool isEncryptedSecret(String value) => value.startsWith('pvs1:');
+
+  static String encryptSecret(String purpose, String plaintext) {
+    if (plaintext.isEmpty) return plaintext;
+    if (isEncryptedSecret(plaintext)) return plaintext;
+    final master = requireMasterKey();
+    final digest = crypto_hash.Hmac(crypto_hash.sha256, master)
+        .convert(utf8.encode('PyramidVault/secret/v1/$purpose'));
+    master.fillRange(0, master.length, 0);
+    final key = enc.Key(Uint8List.fromList(digest.bytes));
+    final nonce = enc.IV(_randomBytes(12));
+    final encrypted = enc.Encrypter(enc.AES(key, mode: enc.AESMode.gcm))
+        .encrypt(plaintext, iv: nonce);
+    return 'pvs1:${base64Encode([...nonce.bytes, ...encrypted.bytes])}';
+  }
+
+  static String decryptSecret(String purpose, String stored) {
+    if (stored.isEmpty || !isEncryptedSecret(stored)) return stored;
+    try {
+      final master = requireMasterKey();
+      final digest = crypto_hash.Hmac(crypto_hash.sha256, master)
+          .convert(utf8.encode('PyramidVault/secret/v1/$purpose'));
+      master.fillRange(0, master.length, 0);
+      final raw = base64Decode(stored.substring(5));
+      if (raw.length < 28) throw const FormatException('Secret PyramidVault tronqué.');
+      final key = enc.Key(Uint8List.fromList(digest.bytes));
+      final nonce = enc.IV(Uint8List.fromList(raw.sublist(0, 12)));
+      final encrypted = enc.Encrypted(Uint8List.fromList(raw.sublist(12)));
+      return enc.Encrypter(enc.AES(key, mode: enc.AESMode.gcm))
+          .decrypt(encrypted, iv: nonce);
+    } catch (_) {
+      throw const PyramidVaultException('Secret illisible ou données corrompues dans PyramidVault.');
+    }
+  }
+
   static Future<void> changePassphrase(String currentPassphrase, String newPassphrase) async {
     _validatePassphrase(newPassphrase);
     if (!isUnlocked) await unlock(currentPassphrase);
