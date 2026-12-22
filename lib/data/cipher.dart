@@ -42,7 +42,7 @@ class FieldCipher {
   FieldCipher._(this.enabled, this._enc);
 
   factory FieldCipher.create(Uint8List key) {
-    return FieldCipher._(true, enc.Encrypter(enc.AES(enc.Key(key), mode: enc.AESMode.gcm)));
+    return FieldCipher._(true, enc.Encrypter(enc.AES(enc.Key(Uint8List.fromList(key)), mode: enc.AESMode.gcm)));
   }
 
   void dispose() {
