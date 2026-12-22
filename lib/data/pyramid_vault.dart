@@ -106,6 +106,7 @@ class PyramidVault {
       // La copie de migration n'est supprimée qu'après écriture vérifiée du coffre.
       await KeyVault.eraseLegacyMasterKey();
       _masterKey = Uint8List.fromList(legacyKey);
+      legacyKey.fillRange(0, legacyKey.length, 0);
     } catch (error) {
       if (await temporary.exists()) await temporary.delete();
       if (await file.exists()) await file.delete();
@@ -115,6 +116,7 @@ class PyramidVault {
   }
 
   static Future<void> unlock(String passphrase) async {
+    await lock();
     if (passphrase.isEmpty) {
       throw const PyramidVaultException('Saisissez la phrase secrète du coffre.');
     }
@@ -144,17 +146,21 @@ class PyramidVault {
       }
 
       final wrappingKey = await _deriveWrappingKey(passphrase, Uint8List.fromList(salt));
-      final box = cryptography.SecretBox(
-        ciphertext,
-        nonce: nonce,
-        mac: cryptography.Mac(mac),
-      );
-      final clear = await cryptography.AesGcm.with256bits().decrypt(
-        box,
-        secretKey: cryptography.SecretKey(wrappingKey),
-        aad: utf8.encode(_associatedData),
-      );
-      wrappingKey.fillRange(0, wrappingKey.length, 0);
+      late List<int> clear;
+      try {
+        final box = cryptography.SecretBox(
+          ciphertext,
+          nonce: nonce,
+          mac: cryptography.Mac(mac),
+        );
+        clear = await cryptography.AesGcm.with256bits().decrypt(
+          box,
+          secretKey: cryptography.SecretKey(wrappingKey),
+          aad: utf8.encode(_associatedData),
+        );
+      } finally {
+        wrappingKey.fillRange(0, wrappingKey.length, 0);
+      }
       if (clear.length != _keyLength) {
         clear.fillRange(0, clear.length, 0);
         throw const FormatException('Clé du coffre invalide.');
