@@ -308,40 +308,45 @@ class DownloadsNotifier extends StateNotifier<List<DownloadItem>> {
     if (_locking) return;
     _locking = true;
 
-    for (final job in _jobs.values) {
-      job.userStopped = false;
-      job.token?.cancel('PyramidVault lock');
-    }
-
-    final active = _running.values.toList();
-    if (active.isNotEmpty) {
-      await Future.wait(active.map((task) async {
-        try {
-          await task;
-        } catch (_) {}
-      }));
-    }
-
-    for (final item in state) {
-      final mainFile = File(item.savePath);
-      final partFile = File('${item.savePath}.part');
-      if (await mainFile.exists()) {
-        await PyramidVault.sealFile(
-          clearFile: mainFile,
-          sealedFile: File('${item.savePath}.pvlt'),
-          purpose: 'download-${item.id}',
-        );
+    try {
+      for (final job in _jobs.values) {
+        job.userStopped = false;
+        job.token?.cancel('PyramidVault lock');
       }
-      if (await partFile.exists()) {
-        await PyramidVault.sealFile(
-          clearFile: partFile,
-          sealedFile: File('${item.savePath}.part.pvlt'),
-          purpose: 'download-${item.id}-part',
-        );
-      }
-    }
 
-    state = const [];
+      final active = _running.values.toList();
+      if (active.isNotEmpty) {
+        await Future.wait(active.map((task) async {
+          try {
+            await task;
+          } catch (_) {}
+        }));
+      }
+
+      for (final item in state) {
+        final mainFile = File(item.savePath);
+        final partFile = File('${item.savePath}.part');
+        if (await mainFile.exists()) {
+          await PyramidVault.sealFile(
+            clearFile: mainFile,
+            sealedFile: File('${item.savePath}.pvlt'),
+            purpose: 'download-${item.id}',
+          );
+        }
+        if (await partFile.exists()) {
+          await PyramidVault.sealFile(
+            clearFile: partFile,
+            sealedFile: File('${item.savePath}.part.pvlt'),
+            purpose: 'download-${item.id}-part',
+          );
+        }
+      }
+
+      state = const [];
+    } catch (_) {
+      _locking = false;
+      rethrow;
+    }
   }
 
   bool get hasActive => state.any((d) => d.isActive);
