@@ -191,19 +191,18 @@ class AppServices {
       await pendingEvents.cancel();
     }
 
-    try {
-      await services.engine.dispose();
-    } finally {
-      await services.db.closeAndSeal();
-      services.cipher.dispose();
-      if (services.prefs is PyramidVaultPreferences) {
-        (services.prefs as PyramidVaultPreferences).dispose();
-      }
-      _instance = null;
-      _pendingEngine = null;
-      _pendingEngineConfig = null;
-      _engineInitialization = null;
+    await services.downloads.lockAndSeal();
+    await services.engine.dispose();
+    await services.db.closeAndSeal();
+
+    services.cipher.dispose();
+    if (services.prefs is PyramidVaultPreferences) {
+      (services.prefs as PyramidVaultPreferences).dispose();
     }
+    _instance = null;
+    _pendingEngine = null;
+    _pendingEngineConfig = null;
+    _engineInitialization = null;
   }
 
   static Future<void> _applyStoredPermissions(AppServices s) async {
