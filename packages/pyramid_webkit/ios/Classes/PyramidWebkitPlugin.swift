@@ -392,6 +392,25 @@ public class PyramidWebkitPlugin: NSObject, FlutterPlugin, FlutterStreamHandler 
         let a = call.arguments as? [String: Any] ?? [:]
         let id = a["id"] as? String ?? ""
         switch call.method {
+        case "extensionStoragePaths":
+            var paths: [String] = []
+            if let enumerator = FileManager.default.enumerator(
+                at: extDir,
+                includingPropertiesForKeys: [.isRegularFileKey, .isSymbolicLinkKey],
+                options: [.skipsHiddenFiles]
+            ) {
+                for case let url as URL in enumerator {
+                    let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
+                    guard values?.isRegularFile == true, values?.isSymbolicLink != true else { continue }
+                    let path = url.path
+                    if path.hasSuffix(".pvlt") {
+                        paths.append(String(path.dropLast(5)))
+                    } else if !path.hasSuffix(".tmp") && !path.hasSuffix(".restore.tmp") {
+                        paths.append(path)
+                    }
+                }
+            }
+            result(paths)
         case "protectPath":
             guard let path = a["path"] as? String else {
                 result(FlutterError(code: "vault_path", message: "Chemin de fichier manquant.", details: nil))
