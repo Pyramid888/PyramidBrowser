@@ -86,7 +86,7 @@ class PyramidEngine(private val activity: MainActivity, messenger: BinaryMesseng
     private val pendingEval = HashMap<Int, MethodChannel.Result>()
     private var evalCounter = 0
     private var toolsExt: WebExtension? = null
-    private val perms by lazy { activity.getSharedPreferences("pyr_perms", Context.MODE_PRIVATE) }
+    private val sitePermissions = HashMap<String, String>()
     private var notifId = 100
 
     init {
@@ -102,14 +102,31 @@ class PyramidEngine(private val activity: MainActivity, messenger: BinaryMesseng
     private fun tabPatch(id: String, patch: Map<String, Any?>) = emit(mapOf("type" to "tab", "tabId" to id, "patch" to patch))
 
     fun shutdown() {
-        tabs.values.forEach { it.session.close() }
+        tabs.values.toList().forEach { tab ->
+            tab.view?.releaseSession()
+            tab.session.stop()
+            tab.session.close()
+            tab.view = null
+        }
         tabs.clear()
+        popupSessions.values.toList().forEach { it.close() }
+        popupSessions.clear()
+        runtime?.shutdown()
+        runtime = null
+        selectedId = null
+        actions.clear()
+        pendingPopup.clear()
+        ports.clear()
+        pendingEval.clear()
+        toolsExt = null
+        sitePermissions.clear()
     }
 
     // ------------------------------------------------------------------------------ appels Dart
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
         try {
             when (call.method) {
+                "shutdown" -> { shutdown(); result.success(null) }
                 "init" -> { initRuntime(call.arguments as Map<*, *>); result.success(null) }
                 "applyConfig" -> { applyConfig(call.arguments as Map<*, *>); result.success(null) }
                 "createTab" -> {
@@ -166,7 +183,7 @@ class PyramidEngine(private val activity: MainActivity, messenger: BinaryMesseng
                 "perm.set" -> {
                     val key = call.argument<String>("host") + "|" + call.argument<String>("type")
                     val v = call.argument<String>("value") ?: "ask"
-                    perms.edit().apply { if (v == "ask") remove(key) else putString(key, v) }.apply()
+                    if (v == "ask") sitePermissions.remove(key) else sitePermissions[key] = v
                     result.success(null)
                 }
                 "pip" -> {
@@ -211,6 +228,7 @@ class PyramidEngine(private val activity: MainActivity, messenger: BinaryMesseng
             .contentBlocking(cb)
             .javaScriptEnabled(true)
             .remoteDebuggingEnabled(false)
+            .crashPullNeverShowAgain(true)
             .consoleOutput(false)
             .aboutConfigEnabled(false)
             .build()
@@ -425,7 +443,7 @@ class PyramidEngine(private val activity: MainActivity, messenger: BinaryMesseng
         }
     }
 
-    private fun storedPerm(host: String, type: String): String? = perms.getString("$host|$type", null)
+    private fun storedPerm(host: String, type: String): String? = sitePermissions["$host|$type"]
 
     private fun find(id: String, text: String, forward: Boolean, result: MethodChannel.Result) {
         val t = tabs[id]
