@@ -417,10 +417,36 @@ public class PyramidWebkitPlugin: NSObject, FlutterPlugin, FlutterStreamHandler 
                 return
             }
             do {
-                try FileManager.default.setAttributes(
+                let manager = FileManager.default
+                var isDirectory = ObjCBool(false)
+                guard manager.fileExists(atPath: path, isDirectory: &isDirectory) else {
+                    throw NSError(
+                        domain: "PyramidVault",
+                        code: 1,
+                        userInfo: [NSLocalizedDescriptionKey: "Le chemin à protéger n'existe pas."]
+                    )
+                }
+
+                try manager.setAttributes(
                     [.protectionKey: FileProtectionType.complete],
                     ofItemAtPath: path
                 )
+
+                if isDirectory.boolValue,
+                   let enumerator = manager.enumerator(
+                    at: URL(fileURLWithPath: path, isDirectory: true),
+                    includingPropertiesForKeys: [.isSymbolicLinkKey],
+                    options: [.skipsHiddenFiles]
+                   ) {
+                    for case let child as URL in enumerator {
+                        let values = try child.resourceValues(forKeys: [.isSymbolicLinkKey])
+                        if values.isSymbolicLink == true { continue }
+                        try manager.setAttributes(
+                            [.protectionKey: FileProtectionType.complete],
+                            ofItemAtPath: child.path
+                        )
+                    }
+                }
                 result(true)
             } catch {
                 result(FlutterError(code: "vault_protection", message: error.localizedDescription, details: nil))
