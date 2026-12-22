@@ -1,4 +1,3 @@
-import 'dart:ffi';
 import 'dart:typed_data';
 import 'dart:io';
 import 'package:drift/drift.dart';
@@ -7,6 +6,7 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:sqlcipher_flutter_libs/sqlcipher_flutter_libs.dart';
 import 'package:sqlite3/open.dart' as sqlite3_open;
+import 'package:sqlite3/sqlite3.dart' as sqlite3;
 import 'cipher.dart';
 import 'pyramid_vault.dart';
 
@@ -159,6 +159,62 @@ class AppDatabase extends _$AppDatabase {
         },
       );
 
+
+  static Future<void> _migratePlaintextDatabase(File file, Uint8List key) async {
+    if (!await file.exists()) return;
+    final handle = await file.open();
+    final header = await handle.read(16);
+    await handle.close();
+    if (header.length != 16 || String.fromCharCodes(header) != 'SQLite format 3\u0000') return;
+
+    final legacy = File('${file.path}.plaintext-migration');
+    final encrypted = File('${file.path}.sqlcipher-new');
+    if (await legacy.exists() || await encrypted.exists()) {
+      throw StateError('Une migration SQLCipher précédente est incomplète. Les données originales sont conservées.');
+    }
+
+    final quote = (String value) => value.replaceAll("'", "''");
+    final hex = KeyVault.hex(key);
+    sqlite3.Database? source;
+    try {
+      source = sqlite3.sqlite3.open(file.path);
+      final destinationPath = quote(encrypted.path);
+      source.execute(
+        "ATTACH DATABASE '$destinationPath' AS pyramid_encrypted KEY \"x'$hex'\";",
+      );
+      source.select("SELECT sqlcipher_export('pyramid_encrypted');");
+      source.execute('DETACH DATABASE pyramid_encrypted;');
+      source.dispose();
+      source = null;
+
+      final verify = sqlite3.sqlite3.open(encrypted.path);
+      try {
+        verify.execute("PRAGMA key = \"x'$hex'\";");
+        if (verify.select('PRAGMA cipher_version;').isEmpty) {
+          throw StateError('SQLCipher est indisponible pendant la migration.');
+        }
+        verify.select('SELECT count(*) FROM sqlite_master;');
+      } finally {
+        verify.dispose();
+      }
+
+      await file.rename(legacy.path);
+      try {
+        await encrypted.rename(file.path);
+        await legacy.delete();
+      } catch (_) {
+        if (!await file.exists() && await legacy.exists()) {
+          await legacy.rename(file.path);
+        }
+        rethrow;
+      }
+    } catch (_) {
+      source?.dispose();
+      if (await encrypted.exists()) await encrypted.delete();
+      rethrow;
+    }
+  }
+
   static Future<AppDatabase> open(Uint8List key, {String profile = 'default'}) async {
     final dir = await getApplicationSupportDirectory();
     await dir.create(recursive: true);
@@ -170,6 +226,9 @@ class AppDatabase extends _$AppDatabase {
       purpose: 'drift-database-$profile',
     );
     final hex = KeyVault.hex(key);
+    if (Platform.isWindows) {
+      await _migratePlaintextDatabase(file, key);
+    }
     final executor = NativeDatabase.createInBackground(
       file,
       isolateSetup: () async {
@@ -177,15 +236,14 @@ class AppDatabase extends _$AppDatabase {
           await applyWorkaroundToOpenSqlCipherOnOldAndroidVersions();
           sqlite3_open.open.overrideFor(sqlite3_open.OperatingSystem.android, openCipherOnAndroid);
         }
-        if (Platform.isWindows) {
-          sqlite3_open.open.overrideFor(sqlite3_open.OperatingSystem.windows, () => DynamicLibrary.open('winsqlite3.dll'));
-        }
       },
       setup: (rawDb) {
-        if (Platform.isAndroid || Platform.isIOS) {
-          rawDb.execute("PRAGMA key = \"x'$hex'\";");
-          rawDb.execute('PRAGMA cipher_memory_security = ON;');
+        if (rawDb.select('PRAGMA cipher_version;').isEmpty) {
+          throw StateError('SQLCipher n’est pas chargé sur cette plateforme. La base non chiffrée est refusée.');
         }
+        rawDb.execute("PRAGMA key = \"x'$hex'\";");
+        rawDb.execute('PRAGMA cipher_memory_security = ON;');
+        rawDb.select('SELECT count(*) FROM sqlite_master;');
         rawDb.execute('PRAGMA journal_mode = DELETE;');
         rawDb.execute('PRAGMA secure_delete = ON;');
         rawDb.execute('PRAGMA temp_store = MEMORY;');
