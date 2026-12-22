@@ -348,7 +348,6 @@ class PyramidVault {
     final temporary = File('${clearFile.path}.restore.tmp');
     final output = await temporary.open(mode: FileMode.write);
     await protectPath(temporary.path);
-    await protectPath(clearFile.path);
     try {
       final magic = await _readExact(input, 7);
       if (ascii.decode(magic) != 'PVFILE1') {
@@ -401,6 +400,7 @@ class PyramidVault {
       await output.close();
       if (await clearFile.exists()) await clearFile.delete();
       await temporary.rename(clearFile.path);
+      await protectPath(clearFile.path);
     } catch (_) {
       await output.close();
       if (await temporary.exists()) await temporary.delete();
