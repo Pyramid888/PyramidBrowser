@@ -8,6 +8,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:http/http.dart' as http;
 import 'package:url_launcher/url_launcher.dart';
+import '../data/pyramid_vault.dart';
 
 class GoogleAccountSession {
   final String accessToken;
@@ -183,9 +184,12 @@ class GoogleAccountService {
       if (accessToken == null || accessToken.isEmpty) {
         throw Exception('Google n’a pas fourni de jeton d’accès.');
       }
-      final refreshToken = tokenData['refresh_token'] as String?;
+        final refreshToken = tokenData['refresh_token'] as String?;
       if (refreshToken != null && refreshToken.isNotEmpty) {
-        await _secureStorage.write(key: _refreshTokenKey, value: refreshToken);
+        await _secureStorage.write(
+          key: _refreshTokenKey,
+          value: PyramidVault.encryptSecret('google-refresh-token', refreshToken),
+        );
       }
       return _sessionFromToken(accessToken);
     } finally {
@@ -195,8 +199,15 @@ class GoogleAccountService {
   }
 
   static Future<GoogleAccountSession?> _refreshWindows() async {
-    final refreshToken = await _secureStorage.read(key: _refreshTokenKey);
-    if (refreshToken == null || refreshToken.isEmpty) return null;
+    final storedToken = await _secureStorage.read(key: _refreshTokenKey);
+    if (storedToken == null || storedToken.isEmpty) return null;
+    final refreshToken = PyramidVault.decryptSecret('google-refresh-token', storedToken);
+    if (!PyramidVault.isEncryptedSecret(storedToken)) {
+      await _secureStorage.write(
+        key: _refreshTokenKey,
+        value: PyramidVault.encryptSecret('google-refresh-token', refreshToken),
+      );
+    }
 
     final response = await _http.post(
       Uri.https('oauth2.googleapis.com', '/token'),
