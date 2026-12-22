@@ -128,11 +128,15 @@ class AppDatabase extends _$AppDatabase {
   final File databaseFile;
   final File sealedDatabaseFile;
   final String profileId;
+  bool _databaseClosed = false;
 
   AppDatabase(super.e, this.databaseFile, this.sealedDatabaseFile, this.profileId);
 
   Future<void> closeAndSeal() async {
-    await close();
+    if (!_databaseClosed) {
+      await close();
+      _databaseClosed = true;
+    }
     await PyramidVault.sealFile(
       clearFile: databaseFile,
       sealedFile: sealedDatabaseFile,
