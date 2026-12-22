@@ -44,7 +44,7 @@ Android utilise le sandbox de l'application et le chiffrement de stockage du sys
 | Compromission du processus de rendu | Séparation native fournie par GeckoView, WKWebView et WebView2 ; données applicatives chiffrées au repos | Une faille de sandbox escape ou d'IPC peut encore atteindre le processus hôte ; le chiffrement au repos ne protège pas les données déjà déchiffrées en mémoire |
 | Extension malveillante | Contrôle d'installation et stockage privé ; fichiers iOS scellés | Une extension active peut lire les pages et permissions qui lui sont accordées ; l'état interne du profil Gecko Android reste géré par Gecko et le sandbox Android |
 | Accès d'un autre utilisateur standard | Répertoires privés de l'application, ACL et protections de fichiers du système | Un administrateur, un noyau compromis ou un logiciel exécuté avec le même compte peut dépasser ces protections |
-| Coupure de courant ou crash pendant le scellement | Écriture dans un fichier temporaire, validation d'intégrité et restauration au prochain démarrage | La suppression logique ne garantit pas l'effacement physique des blocs SSD, snapshots ou sauvegardes |
+| Coupure de courant ou crash pendant la restauration/scellement | Fichiers de travail temporaires supprimés/nettoyés au prochain passage ; remplacement des fichiers scellés avec sauvegarde temporaire chiffrée ; validation d'intégrité | La suppression logique ne garantit pas l'effacement physique des blocs SSD, snapshots ou sauvegardes |
 | Exfiltration par rapports de plantage | Pas de service d'analyse applicative intégré ; réglages Gecko de télémétrie facultative désactivés ; WebView2 configuré pour ne pas transmettre les dumps de plantage à Microsoft | Les paramètres internes d'un moteur et les diagnostics système obligatoires restent sous le contrôle du fournisseur et de l'OS |
 
 ## Télémétrie, crashs et fournisseurs
@@ -57,7 +57,7 @@ PyramidBrowser désactive les préférences Gecko de télémétrie et d'envoi fa
 
 IsCustomCrashReportingEnabled=true est utilisé car la référence API WebView2 précise que cette valeur empêche Windows d'envoyer les données de crash WebView2 à l'endpoint Microsoft. Les pages Microsoft de haut niveau ont présenté des indications contradictoires sur ce booléen ; la référence de propriété API et l'interface Win32 donnent explicitement cette sémantique.
 
-SmartScreen reste activé pour protéger contre les sites d'hameçonnage et les téléchargements malveillants. Les vérifications de réputation peuvent transmettre à Microsoft une URL ou des informations sur un fichier. Ce trafic est une demande de sécurité, pas un rapport d'analyse PyramidBrowser, mais il constitue bien une exception à l'objectif « aucune donnée à Microsoft ». Le désactiver réduirait la protection anti-hameçonnage et téléchargement ; cette version privilégie cette protection et doit afficher cette information à l'utilisateur.
+Les vérifications de réputation SmartScreen de WebView2 sont désactivées avec reputationCheckingRequired=false afin de bloquer ces requêtes facultatives pouvant transmettre une URL ou des informations de fichier à Microsoft. Ce choix réduit la protection contre l'hameçonnage et les téléchargements dangereux ; l'application l'explique sur l'écran de déverrouillage Windows. Certaines données de diagnostic WebView2 nécessaires restent néanmoins gérées par Windows et ne peuvent pas être désactivées via l'API du contrôle.
 
 Microsoft indique également que certaines données WebView2 nécessaires à la fiabilité/performance restent gérées par Windows et ne sont pas contrôlables via les API de l'application. PyramidBrowser ne tente pas de contourner les contrôles de diagnostic de Windows.
 
@@ -71,7 +71,7 @@ L'application ne branche pas MetricKit pour collecter et envoyer des diagnostics
 2. **Protection contre toute sandbox escape :** PyramidVault n'est pas un correctif de noyau ni un nouveau sandbox. Il ne rend pas les vulnérabilités Gecko/WebKit/WebView2 impossibles.
 3. **Zéro mémoire résiduelle :** Dart, Swift, Kotlin, les runtimes natifs, le garbage collector, les dumps locaux et le système peuvent conserver des copies en mémoire. Le code écrase les principaux buffers de clés explicites, sans garantie d'effacement de toutes les copies.
 4. **Effacement physique :** supprimer un fichier ou le remplacer ne garantit pas l'effacement des blocs sur SSD, snapshots, journaux ou sauvegardes.
-5. **Aucune communication fournisseur :** SmartScreen reste une exception documentée ; Windows et les moteurs natifs contrôlent certaines communications nécessaires.
+5. **Aucune communication fournisseur :** les requêtes facultatives de réputation SmartScreen sont désactivées ; Windows et les moteurs natifs contrôlent encore certaines communications de diagnostic nécessaires.
 6. **Protection de tout profil natif :** les répertoires internes Gecko Android ne sont pas encore enveloppés intégralement par le format de fichiers PyramidVault ; ils restent dans le sandbox de l'application et protégés par le chiffrement Android du stockage. Les données de site sont en mode privé.
 
 ## Vérifications avant publication
@@ -83,5 +83,7 @@ L'application ne branche pas MetricKit pour collecter et envoyer des diagnostics
 - Vérifier les communications réseau avec capture de trafic sur chaque système ; ne pas inférer l'absence de trafic d'une simple liste de domaines bloqués.
 - Tester les permissions, le mode privé et les extensions après verrouillage, déverrouillage et redémarrage.
 - Effectuer une revue indépendante du code natif et des frontières IPC avant de qualifier une version de production.
+
+Le droit européen de la protection des données impose notamment la minimisation, une base juridique pour les traitements et des mesures de sécurité adaptées ; il n'impose pas de manière générale à un navigateur tiers d'envoyer des rapports d'analyse ou de plantage à Mozilla, Microsoft ou Apple. Les diagnostics nécessaires au fonctionnement du système ou d'un runtime restent toutefois soumis aux règles et contrôles du fournisseur du système.
 
 Ce document décrit les mesures du code et les limites identifiées, pas une certification de sécurité ni un audit d'intrusion indépendant.

@@ -648,7 +648,7 @@ class _WebView2TabView extends StatelessWidget {
       initialSettings: InAppWebViewSettings(
         javaScriptEnabled: true,
         isInspectable: false,
-        reputationCheckingRequired: true,
+        reputationCheckingRequired: false,
         useShouldInterceptRequest: true,
         useShouldOverrideUrlLoading: true,
         supportMultipleWindows: false,

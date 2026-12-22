@@ -49,6 +49,37 @@ class PyramidVault {
     }
   }
 
+  /// Effacement logique best-effort des fichiers temporaires pouvant contenir du clair.
+  /// Les SSD, snapshots et systèmes de fichiers journalisés ne garantissent pas
+  /// l'effacement physique des anciens blocs.
+  static Future<void> eraseTemporaryFile(File file) async {
+    if (!await file.exists()) return;
+
+    RandomAccessFile? handle;
+    try {
+      handle = await file.open(mode: FileMode.readWrite);
+      final length = await handle.length();
+      final zeros = Uint8List(64 * 1024);
+      await handle.setPosition(0);
+      var remaining = length;
+      while (remaining > 0) {
+        final count = remaining < zeros.length ? remaining : zeros.length;
+        await handle.writeFrom(zeros, 0, count);
+        remaining -= count;
+      }
+      await handle.flush();
+      await handle.truncate(0);
+    } finally {
+      if (handle != null) {
+        await handle.close();
+      }
+    }
+
+    if (await file.exists()) {
+      await file.delete();
+    }
+  }
+
   static Future<File> _file() async {
     final support = await getApplicationSupportDirectory();
     await support.create(recursive: true);
@@ -137,6 +168,19 @@ class PyramidVault {
       throw const PyramidVaultException('Saisissez la phrase secrète du coffre.');
     }
     final file = await _file();
+    final backup = File(file.path + '.bak');
+    final temporary = File(file.path + '.tmp');
+
+    // Récupération transactionnelle si l'application s'est arrêtée pendant
+    // le changement de phrase secrète.
+    if (!await file.exists() && await backup.exists()) {
+      await backup.rename(file.path);
+    } else if (await file.exists() && await backup.exists()) {
+      await backup.delete();
+    }
+    if (await temporary.exists()) {
+      await temporary.delete();
+    }
     if (!await file.exists()) {
       throw const PyramidVaultException('Le coffre PyramidVault n’a pas encore été créé.');
     }
@@ -182,7 +226,6 @@ class PyramidVault {
         throw const FormatException('Clé du coffre invalide.');
       }
 
-      lock();
       _masterKey = Uint8List.fromList(clear);
       clear.fillRange(0, clear.length, 0);
     } on PyramidVaultException {
@@ -238,38 +281,59 @@ class PyramidVault {
   static Future<void> changePassphrase(String currentPassphrase, String newPassphrase) async {
     _validatePassphrase(newPassphrase);
     if (!isUnlocked) await unlock(currentPassphrase);
-    final file = await _file();
-    final currentKey = requireMasterKey();
-    final salt = _randomBytes(16);
-    final nonce = _randomBytes(12);
-    final wrappingKey = await _deriveWrappingKey(newPassphrase, salt);
-    final box = await cryptography.AesGcm.with256bits().encrypt(
-      currentKey,
-      secretKey: cryptography.SecretKey(wrappingKey),
-      nonce: nonce,
-      aad: utf8.encode(_associatedData),
-    );
-    wrappingKey.fillRange(0, wrappingKey.length, 0);
-    currentKey.fillRange(0, currentKey.length, 0);
 
-    final document = <String, Object>{
-      'format': 'PyramidVault',
-      'version': _formatVersion,
-      'kdf': 'Argon2id',
-      'memoryKiB': _memoryKiB,
-      'iterations': _iterations,
-      'parallelism': _parallelism,
-      'salt': base64Encode(salt),
-      'nonce': base64Encode(box.nonce),
-      'ciphertext': base64Encode(box.cipherText),
-      'mac': base64Encode(box.mac.bytes),
-    };
-    final temporary = File('${file.path}.tmp');
-    await temporary.create(recursive: true);
-    await protectPath(temporary.path);
-    await temporary.writeAsString(jsonEncode(document), flush: true);
-    if (await file.exists()) await file.delete();
-    await temporary.rename(file.path);
+    final file = await _file();
+    final backup = File(file.path + '.bak');
+    final temporary = File(file.path + '.tmp');
+    final currentKey = requireMasterKey();
+    Uint8List? wrappingKey;
+
+    try {
+      final salt = _randomBytes(16);
+      final nonce = _randomBytes(12);
+      wrappingKey = await _deriveWrappingKey(newPassphrase, salt);
+      final box = await cryptography.AesGcm.with256bits().encrypt(
+        currentKey,
+        secretKey: cryptography.SecretKey(wrappingKey),
+        nonce: nonce,
+        aad: utf8.encode(_associatedData),
+      );
+
+      final document = <String, Object>{
+        'format': 'PyramidVault',
+        'version': _formatVersion,
+        'kdf': 'Argon2id',
+        'memoryKiB': _memoryKiB,
+        'iterations': _iterations,
+        'parallelism': _parallelism,
+        'salt': base64Encode(salt),
+        'nonce': base64Encode(box.nonce),
+        'ciphertext': base64Encode(box.cipherText),
+        'mac': base64Encode(box.mac.bytes),
+      };
+
+      if (await temporary.exists()) await temporary.delete();
+      await temporary.create(recursive: true);
+      await protectPath(temporary.path);
+      await temporary.writeAsString(jsonEncode(document), flush: true);
+
+      if (await backup.exists()) await backup.delete();
+      if (await file.exists()) await file.rename(backup.path);
+
+      try {
+        await temporary.rename(file.path);
+        await protectPath(file.path);
+        if (await backup.exists()) await backup.delete();
+      } catch (_) {
+        if (!await file.exists() && await backup.exists()) {
+          await backup.rename(file.path);
+        }
+        rethrow;
+      }
+    } finally {
+      wrappingKey?.fillRange(0, wrappingKey.length, 0);
+      currentKey.fillRange(0, currentKey.length, 0);
+    }
   }
 
   static Future<void> lock() async {
@@ -335,6 +399,21 @@ class PyramidVault {
     required File clearFile,
     required String purpose,
   }) async {
+    final sealedBackup = File(sealedFile.path + '.bak');
+    final temporary = File(clearFile.path + '.restore.tmp');
+
+    if (!await sealedFile.exists() && await sealedBackup.exists()) {
+      await sealedBackup.rename(sealedFile.path);
+    } else if (await sealedFile.exists() && await sealedBackup.exists()) {
+      await sealedBackup.delete();
+    }
+
+    // Une restauration interrompue ne doit jamais laisser un bloc partiellement
+    // déchiffré être réutilisé au prochain démarrage.
+    if (await temporary.exists()) {
+      await eraseTemporaryFile(temporary);
+    }
+
     // Même un profil créé avant l'activation du coffre doit être scellé.
     // Si les deux versions existent, la version claire est la dernière écriture
     // possible après un arrêt brutal et remplace donc l'ancien coffre.
@@ -345,10 +424,10 @@ class PyramidVault {
 
     final rootKey = requireMasterKey();
     final input = await sealedFile.open();
-    final temporary = File('${clearFile.path}.restore.tmp');
     final output = await temporary.open(mode: FileMode.write);
-    await protectPath(temporary.path);
+    var outputClosed = false;
     try {
+      await protectPath(temporary.path);
       final magic = await _readExact(input, 7);
       if (ascii.decode(magic) != 'PVFILE1') {
         throw const FormatException('Format de fichier PyramidVault invalide.');
@@ -398,12 +477,22 @@ class PyramidVault {
       }
       await output.flush();
       await output.close();
+      outputClosed = true;
       if (await clearFile.exists()) await clearFile.delete();
       await temporary.rename(clearFile.path);
       await protectPath(clearFile.path);
     } catch (_) {
-      await output.close();
-      if (await temporary.exists()) await temporary.delete();
+      if (!outputClosed) await output.close();
+      if (await temporary.exists()) {
+        await eraseTemporaryFile(temporary);
+      }
+      // Si la protection de fichier iOS échoue après renommage, on remet
+      // immédiatement le contenu sous chiffrement avant de remonter l'erreur.
+      if (await clearFile.exists()) {
+        try {
+          await sealFile(clearFile: clearFile, sealedFile: sealedFile, purpose: purpose);
+        } catch (_) {}
+      }
       rethrow;
     } finally {
       await input.close();
@@ -424,10 +513,12 @@ class PyramidVault {
     final salt = _randomBytes(16);
     final encrypter = await _fileEncrypter(rootKey, salt, purpose);
     final input = await clearFile.open();
-    final temporary = File('${sealedFile.path}.tmp');
+    final temporary = File(sealedFile.path + '.tmp');
+    final backup = File(sealedFile.path + '.bak');
     final output = await temporary.open(mode: FileMode.write);
-    await protectPath(temporary.path);
+    var outputClosed = false;
     try {
+      await protectPath(temporary.path);
       await output.writeFrom(ascii.encode('PVFILE1'));
       await output.writeFrom(salt);
       var index = 0;
@@ -453,11 +544,22 @@ class PyramidVault {
       endMarker.fillRange(0, endMarker.length, 0);
       await output.flush();
       await output.close();
-      if (await sealedFile.exists()) await sealedFile.delete();
-      await temporary.rename(sealedFile.path);
-      await clearFile.delete();
+      outputClosed = true;
+
+      if (await backup.exists()) await backup.delete();
+      if (await sealedFile.exists()) await sealedFile.rename(backup.path);
+      try {
+        await temporary.rename(sealedFile.path);
+        await clearFile.delete();
+        if (await backup.exists()) await backup.delete();
+      } catch (_) {
+        if (!await sealedFile.exists() && await backup.exists()) {
+          await backup.rename(sealedFile.path);
+        }
+        rethrow;
+      }
     } catch (_) {
-      await output.close();
+      if (!outputClosed) await output.close();
       if (await temporary.exists()) await temporary.delete();
       rethrow;
     } finally {
@@ -465,6 +567,7 @@ class PyramidVault {
       rootKey.fillRange(0, rootKey.length, 0);
     }
   }
+
 
   static void _validatePassphrase(String passphrase) {
     if (passphrase.trim().length < 12) {

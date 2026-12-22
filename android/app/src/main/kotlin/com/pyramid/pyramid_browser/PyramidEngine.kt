@@ -296,6 +296,8 @@ class PyramidEngine(private val activity: MainActivity, messenger: BinaryMesseng
         GeckoPreferenceController.setGeckoPref("datareporting.policy.dataSubmissionEnabled", false, GeckoPreferenceController.PREF_BRANCH_USER)
         GeckoPreferenceController.setGeckoPref("app.shield.optoutstudies.enabled", false, GeckoPreferenceController.PREF_BRANCH_USER)
         GeckoPreferenceController.setGeckoPref("app.normandy.enabled", false, GeckoPreferenceController.PREF_BRANCH_USER)
+        GeckoPreferenceController.setGeckoPref("toolkit.crashreporter.enabled", false, GeckoPreferenceController.PREF_BRANCH_USER)
+        GeckoPreferenceController.setGeckoPref("browser.crashReports.unsubmittedCheck.autoSubmit2", false, GeckoPreferenceController.PREF_BRANCH_USER)
     }
 
     private fun applyZoom(t: TabHolder) {

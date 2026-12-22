@@ -196,7 +196,7 @@ class _PyramidAppState extends State<PyramidApp> {
                     if (Platform.isWindows) ...[
                       const SizedBox(height: 12),
                       const Text(
-                        'Sur Windows, Microsoft Defender SmartScreen reste activé pour contrôler les sites et téléchargements suspects. Les vérifications de réputation peuvent transmettre à Microsoft l’URL ou les informations du fichier. Certains diagnostics WebView2 restent aussi gérés par Windows.',
+                        'Sur Windows, les vérifications de réputation SmartScreen de WebView2 sont désactivées afin d’éviter les requêtes facultatives de réputation vers Microsoft. La protection anti-hameçonnage et les avertissements de téléchargement de SmartScreen sont donc réduits. Certains diagnostics WebView2 nécessaires restent gérés par Windows.',
                         style: TextStyle(fontSize: 12),
                         textAlign: TextAlign.center,
                       ),
@@ -292,6 +292,9 @@ class _ReadyAppState extends ConsumerState<_ReadyApp> with WidgetsBindingObserve
   bool _engineLoading = true;
   bool _closing = false;
   bool _locking = false;
+  bool _sensitiveUiHidden = false;
+  bool _lockFailed = false;
+  Timer? _windowBlurLockTimer;
   Object? _engineError;
 
   @override
@@ -330,9 +333,30 @@ class _ReadyAppState extends ConsumerState<_ReadyApp> with WidgetsBindingObserve
   }
 
   @override
+  void onWindowBlur() {
+    if (!Platform.isWindows || _closing || _lockFailed || !mounted) return;
+    setState(() => _sensitiveUiHidden = true);
+    _windowBlurLockTimer?.cancel();
+    _windowBlurLockTimer = Timer(const Duration(seconds: 45), () {
+      unawaited(_lockForBackground());
+    });
+  }
+
+  @override
+  void onWindowFocus() {
+    _windowBlurLockTimer?.cancel();
+    _windowBlurLockTimer = null;
+    if (Platform.isWindows && mounted && !_locking && !_closing && !_lockFailed) {
+      setState(() => _sensitiveUiHidden = false);
+    }
+  }
+
+  @override
   void onWindowClose() {
     if (!Platform.isWindows || _closing) return;
     _closing = true;
+    _windowBlurLockTimer?.cancel();
+    _sensitiveUiHidden = true;
     unawaited(_closeWindowsApp());
   }
 
@@ -345,6 +369,7 @@ class _ReadyAppState extends ConsumerState<_ReadyApp> with WidgetsBindingObserve
       await windowManager.destroy();
     } catch (error) {
       _closing = false;
+      if (mounted) setState(() { _sensitiveUiHidden = true; _lockFailed = true; });
       messengerKey.currentState?.showSnackBar(
         SnackBar(content: Text('Impossible de verrouiller PyramidVault : $error')),
       );
@@ -354,12 +379,15 @@ class _ReadyAppState extends ConsumerState<_ReadyApp> with WidgetsBindingObserve
   Future<void> _lockForBackground() async {
     if (_locking || _closing || !mounted) return;
     _locking = true;
+    if (mounted) setState(() => _sensitiveUiHidden = true);
     try {
       await ref.read(browserProvider.notifier).prepareForVaultLock();
       await AppServices.shutdown();
       await PyramidVault.lock();
+      _lockFailed = false;
       if (mounted) widget.onVaultLocked();
     } catch (error) {
+      _lockFailed = true;
       if (mounted) {
         ref.read(toastProvider.notifier).state =
             'PyramidVault n’a pas pu se verrouiller correctement : $error';
@@ -409,15 +437,26 @@ class _ReadyAppState extends ConsumerState<_ReadyApp> with WidgetsBindingObserve
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.hidden ||
+        state == AppLifecycleState.paused) {
+      if (mounted && !_sensitiveUiHidden) {
+        setState(() => _sensitiveUiHidden = true);
+      }
+    }
+
     if (state == AppLifecycleState.paused) {
       unawaited(_lockForBackground());
-    }
-    if (state == AppLifecycleState.paused && isMobilePlatform) {
-      // Le Mode Secret se reverrouille quand l'application passe en arrière-plan.
-      ref.read(secretUnlockedProvider.notifier).state = false;
-      if (ref.read(browserProvider).secretView && ref.read(browserProvider).standardCount > 0) {
-        ref.read(browserProvider.notifier).setSecretView(false);
+      if (isMobilePlatform) {
+        ref.read(secretUnlockedProvider.notifier).state = false;
+        if (ref.read(browserProvider).secretView && ref.read(browserProvider).standardCount > 0) {
+          ref.read(browserProvider.notifier).setSecretView(false);
+        }
       }
+    }
+
+    if (state == AppLifecycleState.resumed && !_locking && !_lockFailed && !Platform.isWindows) {
+      if (mounted) setState(() => _sensitiveUiHidden = false);
     }
   }
 
@@ -425,6 +464,7 @@ class _ReadyAppState extends ConsumerState<_ReadyApp> with WidgetsBindingObserve
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     if (Platform.isWindows) windowManager.removeListener(this);
+    _windowBlurLockTimer?.cancel();
     _linkSub?.cancel();
     _dropTimer?.cancel();
     super.dispose();
@@ -533,6 +573,30 @@ class _ReadyAppState extends ConsumerState<_ReadyApp> with WidgetsBindingObserve
                           ],
                         ),
                       ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          if (_sensitiveUiHidden)
+            Positioned.fill(
+              child: ColoredBox(
+                color: Theme.of(context).scaffoldBackgroundColor,
+                child: Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(28),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(Icons.lock_outline_rounded, size: 44),
+                        const SizedBox(height: 12),
+                        Text(
+                          _lockFailed
+                              ? 'PyramidVault n’a pas pu verrouiller toutes les données. Fermez l’application et relancez-la avant de reprendre.'
+                              : 'PyramidVault verrouille vos données…',
+                          textAlign: TextAlign.center,
+                        ),
+                      ],
                     ),
                   ),
                 ),

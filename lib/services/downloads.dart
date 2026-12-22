@@ -36,6 +36,43 @@ class DownloadsNotifier extends StateNotifier<List<DownloadItem>> {
   String _purpose(int id, {bool partial = false}) =>
       'download-$profileId-$id${partial ? '-part' : ''}';
 
+  Future<void> _sealUntrackedFiles(
+    Directory directory,
+    Iterable<DownloadItem> trackedItems,
+  ) async {
+    final tracked = <String>{};
+    for (final item in trackedItems) {
+      tracked.add(p.normalize(item.savePath));
+      tracked.add(p.normalize(item.savePath + '.part'));
+    }
+
+    await for (final entity in directory.list(followLinks: false)) {
+      if (entity is! File) continue;
+      final path = p.normalize(entity.path);
+      final name = p.basename(path);
+
+      if (name.endsWith('.restore.tmp')) {
+        await PyramidVault.eraseTemporaryFile(entity);
+        continue;
+      }
+      if (name.endsWith('.pvlt.tmp')) {
+        // Fichier temporaire déjà chiffré ; il n'est pas restaurable.
+        if (await entity.exists()) await entity.delete();
+        continue;
+      }
+      if (name.endsWith('.pvlt')) continue;
+      if (tracked.contains(path)) continue;
+
+      final relativePath = p.relative(path, from: directory.path);
+      final purpose = 'download-orphan-' + profileId + '-' + relativePath;
+      await PyramidVault.sealFile(
+        clearFile: entity,
+        sealedFile: File(path + '.pvlt'),
+        purpose: purpose,
+      );
+    }
+  }
+
   Future<void> load() async {
     _locking = false;
     final items = await repo.all();
@@ -80,6 +117,7 @@ class DownloadsNotifier extends StateNotifier<List<DownloadItem>> {
             : item,
       );
     }
+    await _sealUntrackedFiles(directory, restored);
     state = restored;
   }
 
@@ -289,9 +327,11 @@ class DownloadsNotifier extends StateNotifier<List<DownloadItem>> {
     if (cur == null) return;
     _jobs[id]?.token?.cancel('remove');
     if (deleteFile) {
-      for (final path in [cur.savePath, '${cur.savePath}.part']) {
-        final f = File(path);
-        if (await f.exists()) await f.delete();
+      for (final path in [cur.savePath, cur.savePath + '.part']) {
+        for (final candidate in [path, path + '.pvlt']) {
+          final file = File(candidate);
+          if (await file.exists()) await file.delete();
+        }
       }
     }
     await repo.delete(id);
@@ -349,6 +389,8 @@ class DownloadsNotifier extends StateNotifier<List<DownloadItem>> {
         }
       }
 
+      final directory = await _saveDir();
+      await _sealUntrackedFiles(directory, const <DownloadItem>[]);
       state = const [];
     } catch (_) {
       _locking = false;
