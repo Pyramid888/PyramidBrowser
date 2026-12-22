@@ -30,6 +30,10 @@ class WebView2ProfileVault {
         enc.AES(enc.Key(_encryptionKey), mode: enc.AESMode.gcm),
       );
 
+  void dispose() {
+    masterKey.fillRange(0, masterKey.length, 0);
+  }
+
   Future<void> restore() async {
     if (await _directoryHasFiles(profileDirectory)) {
       await seal();
