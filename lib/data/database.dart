@@ -223,6 +223,7 @@ class AppDatabase extends _$AppDatabase {
     final dir = await getApplicationSupportDirectory();
     await dir.create(recursive: true);
     final file = File(p.join(dir.path, profile == 'default' ? 'pyramid.db' : 'pyramid_$profile.db'));
+    await PyramidVault.protectPath(dir.path);
     final sealedFile = File('${file.path}.pvlt');
     await PyramidVault.restoreFile(
       sealedFile: sealedFile,
