@@ -199,7 +199,11 @@ class PyramidEngine(private val activity: MainActivity, messenger: BinaryMesseng
                     val src = File(call.argument<String>("path")!!)
                     val dst = File(activity.cacheDir, "install_${System.currentTimeMillis()}.xpi")
                     src.copyTo(dst, overwrite = true)
-                    extInstall(Uri.fromFile(dst).toString(), WebExtensionController.INSTALLATION_METHOD_FROM_FILE, result)
+                    extInstall(
+                        Uri.fromFile(dst).toString(),
+                        WebExtensionController.INSTALLATION_METHOD_FROM_FILE,
+                        result
+                    ) { dst.delete() }
                 }
                 "ext.setEnabled" -> extSetEnabled(call.argument("id")!!, call.argument<Boolean>("enabled") ?: true, result)
                 "ext.uninstall" -> extUninstall(call.argument("id")!!, result)
@@ -809,13 +813,26 @@ class PyramidEngine(private val activity: MainActivity, messenger: BinaryMesseng
         }, { result.error("ext", it.message, null) })
     }
 
-    private fun extInstall(uri: String, method: String, result: MethodChannel.Result) {
-        val rt = runtime ?: run { result.error("ext", "Moteur non prêt", null); return }
+    private fun extInstall(
+        uri: String,
+        method: String,
+        result: MethodChannel.Result,
+        cleanup: () -> Unit = {}
+    ) {
+        val rt = runtime ?: run {
+            cleanup()
+            result.error("ext", "Moteur non prêt", null)
+            return
+        }
         rt.webExtensionController.install(uri, method).done({ ext ->
+            cleanup()
             ext?.let { setupExtension(it) }
             emit(mapOf("type" to "extensions"))
             result.success(null)
-        }, { e -> result.error("ext", e.message ?: "Installation refusée", null) })
+        }, { error ->
+            cleanup()
+            result.error("ext", error.message ?: "Installation refusée", null)
+        })
     }
 
     private fun withExtension(id: String, result: MethodChannel.Result, block: (WebExtension) -> GeckoResult<WebExtension>) {
