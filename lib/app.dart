@@ -193,6 +193,14 @@ class _PyramidAppState extends State<PyramidApp> {
                           : 'Créez une phrase secrète pour protéger les données locales de PyramidBrowser.',
                       textAlign: TextAlign.center,
                     ),
+                    if (Platform.isWindows) ...[
+                      const SizedBox(height: 12),
+                      const Text(
+                        'Sur Windows, Microsoft Defender SmartScreen reste activé pour contrôler les sites et téléchargements suspects. Les vérifications de réputation peuvent transmettre à Microsoft l’URL ou les informations du fichier. Certains diagnostics WebView2 restent aussi gérés par Windows.',
+                        style: TextStyle(fontSize: 12),
+                        textAlign: TextAlign.center,
+                      ),
+                    ],
                     const SizedBox(height: 22),
                     if (_checkingVault) ...[
                       const Center(child: CircularProgressIndicator()),
