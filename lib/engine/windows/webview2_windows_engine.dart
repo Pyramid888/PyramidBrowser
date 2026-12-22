@@ -9,12 +9,11 @@ import 'package:crypto/crypto.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
-import '../../data/cipher.dart';
 import '../../data/pyramid_vault.dart';
 import '../../data/models.dart';
 import '../../services/scripts.dart';
-import 'browser_engine_controller.dart';
-import 'windows/webview2_profile_vault.dart';
+import '../browser_engine_controller.dart';
+import 'webview2_profile_vault.dart';
 
 class WebView2WindowsEngine implements BrowserEngineController {
   final StreamController<EngineEvent> _events = StreamController<EngineEvent>.broadcast();
@@ -154,7 +153,7 @@ class WebView2WindowsEngine implements BrowserEngineController {
     final vault = WebView2ProfileVault(
       profileDirectory: profileDirectory,
       vaultFile: File(p.join(root.path, '$directoryName.pvlt')),
-      masterKey: await KeyVault.masterKey(),
+      masterKey: PyramidVault.requireMasterKey(),
     );
     await vault.restore();
 
@@ -298,7 +297,7 @@ class WebView2WindowsEngine implements BrowserEngineController {
     if (tab == null || c == null || tab.desktopMode == enabled) return;
     tab.desktopMode = enabled;
     const mobileAgent = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:120.0) Gecko/20100101 Firefox/120.0 Mobile';
-    await c.setSettings(InAppWebViewSettings(userAgent: enabled ? _defaultUserAgent : mobileAgent));
+    await c.setSettings(settings: InAppWebViewSettings(userAgent: enabled ? _defaultUserAgent : mobileAgent));
     final url = await c.getUrl();
     if (url != null) await c.loadUrl(urlRequest: URLRequest(url: url));
   }
@@ -396,7 +395,7 @@ class WebView2WindowsEngine implements BrowserEngineController {
     final c = _tabs[tabId]?.controller;
     if (c == null) return;
     if (_config?.remoteDebugging != true) {
-      _events.add(const EngineNotice('Les outils développeur sont désactivés dans cette configuration.'));
+      _events.add(EngineNotice('Les outils développeur sont désactivés dans cette configuration.'));
       return;
     }
     await c.openDevTools();
