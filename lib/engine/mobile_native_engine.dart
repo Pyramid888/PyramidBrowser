@@ -6,6 +6,7 @@ import 'package:archive/archive.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
+import '../data/pyramid_vault.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -54,7 +55,34 @@ class MobileNativeEngine implements BrowserEngineController {
   @override
   Future<void> initialize(EngineConfig config) async {
     _sub = _events.receiveBroadcastStream().listen(_onEvent, onError: (_) {});
+    if (Platform.isIOS) await _restoreIosExtensionFiles();
     await _channel.invokeMethod('init', _configToMap(config));
+  }
+
+  Future<List<String>> _iosExtensionStoragePaths() async {
+    if (!Platform.isIOS) return const [];
+    final raw = await _channel.invokeMethod<List<dynamic>>('extensionStoragePaths') ?? const [];
+    return raw.whereType<String>().toSet().toList();
+  }
+
+  Future<void> _restoreIosExtensionFiles() async {
+    for (final path in await _iosExtensionStoragePaths()) {
+      await PyramidVault.restoreFile(
+        sealedFile: File('$path.pvlt'),
+        clearFile: File(path),
+        purpose: 'ios-extension-file-$path',
+      );
+    }
+  }
+
+  Future<void> _sealIosExtensionFiles() async {
+    for (final path in await _iosExtensionStoragePaths()) {
+      await PyramidVault.sealFile(
+        clearFile: File(path),
+        sealedFile: File('$path.pvlt'),
+        purpose: 'ios-extension-file-$path',
+      );
+    }
   }
 
   void _onEvent(dynamic raw) {
@@ -203,6 +231,7 @@ class MobileNativeEngine implements BrowserEngineController {
     await _sub?.cancel();
     try {
       await _channel.invokeMethod('shutdown');
+      if (Platform.isIOS) await _sealIosExtensionFiles();
     } finally {
       await _ctrl.close();
     }
@@ -301,10 +330,19 @@ class _MobileExtensions implements ExtensionApi {
   @override
   Future<void> installFromFile(String path) async {
     var target = path;
+    var temporaryTarget = false;
     if (Platform.isIOS && path.toLowerCase().endsWith('.zip')) {
       target = await _zipToUserScript(path);
+      temporaryTarget = true;
     }
-    await _channel.invokeMethod('ext.installFile', {'path': target});
+    try {
+      await _channel.invokeMethod('ext.installFile', {'path': target});
+    } finally {
+      if (temporaryTarget) {
+        final temporary = File(target);
+        if (await temporary.exists()) await temporary.delete();
+      }
+    }
   }
 
   /// Convertit un paquet WebExtension (.zip) en script utilisateur : les content_scripts (js + css)
