@@ -83,6 +83,7 @@ class DownloadsNotifier extends StateNotifier<List<DownloadItem>> {
     final support = await getApplicationSupportDirectory();
     final directory = Directory(p.join(support.path, 'pyramid-downloads'));
     await directory.create(recursive: true);
+    await PyramidVault.protectPath(directory.path);
     return directory;
   }
 
@@ -104,6 +105,7 @@ class DownloadsNotifier extends StateNotifier<List<DownloadItem>> {
     final dir = await _saveDir();
     final path = _uniquePath(dir, sanitizeFileName(name));
     await File(path).writeAsBytes(bytes, flush: true);
+    await PyramidVault.protectPath(path);
     final id = await repo.insert('pyramid-local://document', p.basename(path), path);
     final item = DownloadItem(
       id: id,
