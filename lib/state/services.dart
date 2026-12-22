@@ -85,7 +85,7 @@ class AppServices {
     final cipher = FieldCipher.create(key);
     key.fillRange(0, key.length, 0);
     final downloadRepo = DownloadRepository(db, cipher);
-    final downloads = DownloadsNotifier(downloadRepo);
+    final downloads = DownloadsNotifier(downloadRepo, profile);
     await downloads.load();
     return AppServices._(
       profile, prefs, db, cipher, BookmarkRepository(db, cipher), HistoryRepository(db, cipher), downloadRepo, StatsRepository(db),
@@ -161,8 +161,24 @@ class AppServices {
   static Future<void> switchProfile(String profile) async {
     final old = _instance!;
     await engineReady;
-    await ProfileManager(old.prefs, old.cipher).setActive(profile);
-    final next = await _build(profile, old.engine, old.adblock, old.prefs, old.tts);
+    await old.downloads.lockAndSeal();
+    try {
+      await ProfileManager(old.prefs, old.cipher).setActive(profile);
+      final next = await _build(profile, old.engine, old.adblock, old.prefs, old.tts);
+      _instance = next;
+      final storedSettings = next.prefs.getString(next.key('settings'));
+      final s = BrowserSettings.decode(storedSettings == null ? null : next.cipher.decrypt(storedSettings));
+      await I18n.load(I18n.resolve(s.str('uiLang', 'system'), _systemLang()));
+      await old.engine.applyConfig(buildConfig(s, old.adblock));
+      await _applyStoredPermissions(next);
+      await old.db.closeAndSeal();
+      old.cipher.dispose();
+    } catch (_) {
+      await ProfileManager(old.prefs, old.cipher).setActive(old.profileId);
+      await old.downloads.load();
+      rethrow;
+    }
+    return;
     _instance = next;
     final storedSettings = next.prefs.getString(next.key('settings'));
     final s = BrowserSettings.decode(storedSettings == null ? null : next.cipher.decrypt(storedSettings));
