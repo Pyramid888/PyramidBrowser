@@ -160,32 +160,63 @@ class AppServices {
   /// Bascule vers un autre profil (autre base, autres réglages, autres cookies) sans redémarrer le moteur.
   static Future<void> switchProfile(String profile) async {
     final old = _instance!;
+    if (profile == old.profileId) return;
     await engineReady;
     await old.downloads.lockAndSeal();
+
+    AppServices? next;
     try {
       await ProfileManager(old.prefs, old.cipher).setActive(profile);
-      final next = await _build(profile, old.engine, old.adblock, old.prefs, old.tts);
-      _instance = next;
+      next = await _build(profile, old.engine, old.adblock, old.prefs, old.tts);
       final storedSettings = next.prefs.getString(next.key('settings'));
-      final s = BrowserSettings.decode(storedSettings == null ? null : next.cipher.decrypt(storedSettings));
-      await I18n.load(I18n.resolve(s.str('uiLang', 'system'), _systemLang()));
-      await old.engine.applyConfig(buildConfig(s, old.adblock));
+      final nextSettings = BrowserSettings.decode(
+        storedSettings == null ? null : next.cipher.decrypt(storedSettings),
+      );
+      await old.engine.applyConfig(buildConfig(nextSettings, old.adblock));
       await _applyStoredPermissions(next);
       await old.db.closeAndSeal();
       old.cipher.dispose();
+      _instance = next;
     } catch (_) {
+      if (next != null) {
+        try {
+          await next.downloads.lockAndSeal();
+          await next.db.closeAndSeal();
+          next.cipher.dispose();
+        } catch (_) {}
+      }
+
       await ProfileManager(old.prefs, old.cipher).setActive(old.profileId);
-      await old.downloads.load();
+      try {
+        await old.downloads.load();
+        _instance = old;
+        final storedSettings = old.prefs.getString(old.key('settings'));
+        final oldSettings = BrowserSettings.decode(
+          storedSettings == null ? null : old.cipher.decrypt(storedSettings),
+        );
+        await old.engine.applyConfig(buildConfig(oldSettings, old.adblock));
+        await _applyStoredPermissions(old);
+      } catch (_) {
+        final restored = await _build(old.profileId, old.engine, old.adblock, old.prefs, old.tts);
+        _instance = restored;
+        final storedSettings = restored.prefs.getString(restored.key('settings'));
+        final restoredSettings = BrowserSettings.decode(
+          storedSettings == null ? null : restored.cipher.decrypt(storedSettings),
+        );
+        await I18n.load(I18n.resolve(restoredSettings.str('uiLang', 'system'), _systemLang()));
+        await old.engine.applyConfig(buildConfig(restoredSettings, restored.adblock));
+        await _applyStoredPermissions(restored);
+        old.cipher.dispose();
+      }
       rethrow;
     }
-    return;
-    _instance = next;
-    final storedSettings = next.prefs.getString(next.key('settings'));
-    final s = BrowserSettings.decode(storedSettings == null ? null : next.cipher.decrypt(storedSettings));
-    await I18n.load(I18n.resolve(s.str('uiLang', 'system'), _systemLang()));
-    await old.engine.applyConfig(buildConfig(s, old.adblock));
-    await _applyStoredPermissions(next);
-    await old.db.close();
+
+    final active = _instance!;
+    final storedSettings = active.prefs.getString(active.key('settings'));
+    final activeSettings = BrowserSettings.decode(
+      storedSettings == null ? null : active.cipher.decrypt(storedSettings),
+    );
+    await I18n.load(I18n.resolve(activeSettings.str('uiLang', 'system'), _systemLang()));
   }
 
   static Future<void> shutdown() async {
