@@ -285,6 +285,13 @@ class PyramidEngine(private val activity: MainActivity, messenger: BinaryMesseng
         )
         rt.settings.setRemoteDebuggingEnabled(cfg["remoteDebugging"] as? Boolean ?: false)
         GeckoPreferenceController.setGeckoPref("privacy.resistFingerprinting", rfp, GeckoPreferenceController.PREF_BRANCH_USER)
+        GeckoPreferenceController.setGeckoPref("toolkit.telemetry.enabled", false, GeckoPreferenceController.PREF_BRANCH_USER)
+        GeckoPreferenceController.setGeckoPref("toolkit.telemetry.unified", false, GeckoPreferenceController.PREF_BRANCH_USER)
+        GeckoPreferenceController.setGeckoPref("toolkit.telemetry.archive.enabled", false, GeckoPreferenceController.PREF_BRANCH_USER)
+        GeckoPreferenceController.setGeckoPref("datareporting.healthreport.uploadEnabled", false, GeckoPreferenceController.PREF_BRANCH_USER)
+        GeckoPreferenceController.setGeckoPref("datareporting.policy.dataSubmissionEnabled", false, GeckoPreferenceController.PREF_BRANCH_USER)
+        GeckoPreferenceController.setGeckoPref("app.shield.optoutstudies.enabled", false, GeckoPreferenceController.PREF_BRANCH_USER)
+        GeckoPreferenceController.setGeckoPref("app.normandy.enabled", false, GeckoPreferenceController.PREF_BRANCH_USER)
     }
 
     private fun applyZoom(t: TabHolder) {
@@ -295,7 +302,7 @@ class PyramidEngine(private val activity: MainActivity, messenger: BinaryMesseng
     private fun createTab(id: String, url: String, secret: Boolean, desktop: Boolean, container: String) {
         val rt = runtime ?: throw IllegalStateException("Runtime Gecko non initialisé")
         val sb = GeckoSessionSettings.Builder()
-            .usePrivateMode(secret)
+            .usePrivateMode(true)
             .userAgentMode(if (desktop) GeckoSessionSettings.USER_AGENT_MODE_DESKTOP else GeckoSessionSettings.USER_AGENT_MODE_MOBILE)
             .viewportMode(if (desktop) GeckoSessionSettings.VIEWPORT_MODE_DESKTOP else GeckoSessionSettings.VIEWPORT_MODE_MOBILE)
         if (container.isNotEmpty()) sb.contextId(container)
