@@ -8,6 +8,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
 import 'package:pointycastle/export.dart' as pc;
 import 'google_account.dart';
+import '../data/pyramid_vault.dart';
 import '../data/extra_repositories.dart';
 import '../data/repositories.dart';
 
@@ -64,8 +65,24 @@ class SyncService {
     return service;
   }
 
-  static Future<String?> savedPassphrase(String profile) => _storage.read(key: 'sync_pass_$profile');
-  static Future<void> savePassphrase(String profile, String p) => _storage.write(key: 'sync_pass_$profile', value: p);
+  static Future<String?> savedPassphrase(String profile) async {
+    final stored = await _storage.read(key: 'sync_pass_$profile');
+    if (stored == null || stored.isEmpty) return null;
+    final clear = PyramidVault.decryptSecret('sync-passphrase-$profile', stored);
+    if (!PyramidVault.isEncryptedSecret(stored)) {
+      await _storage.write(
+        key: 'sync_pass_$profile',
+        value: PyramidVault.encryptSecret('sync-passphrase-$profile', clear),
+      );
+    }
+    return clear;
+  }
+
+  static Future<void> savePassphrase(String profile, String passphrase) =>
+      _storage.write(
+        key: 'sync_pass_$profile',
+        value: PyramidVault.encryptSecret('sync-passphrase-$profile', passphrase),
+      );
   static Future<void> forgetPassphrase(String profile) => _storage.delete(key: 'sync_pass_$profile');
 
   Future<bool> init() async {
