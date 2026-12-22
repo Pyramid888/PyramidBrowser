@@ -129,7 +129,7 @@ class WebView2WindowsEngine implements BrowserEngineController {
         userDataFolder: userDataFolder,
         allowSingleSignOnUsingOSPrimaryAccount: false,
         exclusiveUserDataFolderAccess: true,
-        isCustomCrashReportingEnabled: false,
+        isCustomCrashReportingEnabled: true,
         enableTrackingPrevention: true,
         areBrowserExtensionsEnabled: false,
         additionalBrowserArguments: [
