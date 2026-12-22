@@ -456,9 +456,13 @@ class WebView2WindowsEngine implements BrowserEngineController {
       await environment.dispose();
     }
     _containerEnvironments.clear();
-    if (_profileVault != null) await _profileVault!.seal();
+    if (_profileVault != null) {
+      await _profileVault!.seal();
+      _profileVault!.dispose();
+    }
     for (final vault in _containerVaults.values) {
       await vault.seal();
+      vault.dispose();
     }
     _containerVaults.clear();
     if (_privateRoot != null && await _privateRoot!.exists()) {
