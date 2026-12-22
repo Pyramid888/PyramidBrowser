@@ -333,9 +333,13 @@ class _ReadyAppState extends ConsumerState<_ReadyApp> with WidgetsBindingObserve
       await ref.read(browserProvider.notifier).prepareForVaultLock();
       await AppServices.shutdown();
       await PyramidVault.lock();
-    } finally {
       await windowManager.setPreventClose(false);
       await windowManager.destroy();
+    } catch (error) {
+      _closing = false;
+      messengerKey.currentState?.showSnackBar(
+        SnackBar(content: Text('Impossible de verrouiller PyramidVault : $error')),
+      );
     }
   }
 
@@ -343,7 +347,7 @@ class _ReadyAppState extends ConsumerState<_ReadyApp> with WidgetsBindingObserve
     if (_locking || _closing || !mounted) return;
     _locking = true;
     try {
-      await ref.read(browserProvider.notifier).flushSession();
+      await ref.read(browserProvider.notifier).prepareForVaultLock();
       await AppServices.shutdown();
       await PyramidVault.lock();
       if (mounted) widget.onVaultLocked();
