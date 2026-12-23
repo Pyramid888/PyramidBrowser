@@ -8,9 +8,51 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 class KeyVault {
   static const _storage = FlutterSecureStorage(
     aOptions: AndroidOptions(encryptedSharedPreferences: true),
-    iOptions: IOSOptions(accessibility: KeychainAccessibility.first_unlock_this_device),
+    iOptions: IOSOptions(accessibility: KeychainAccessibility.unlocked_this_device),
   );
   static const _keyName = 'pyramid_db_key_v1';
+
+  static const _vaultDeviceSecretName = 'pyramid_vault_device_secret_v2';
+  static const _biometricUnlockName = 'pyramid_vault_biometric_unlock_v1';
+
+  static Future<Uint8List?> readVaultDeviceSecret() async {
+    final stored = await _storage.read(key: _vaultDeviceSecretName);
+    if (stored == null) return null;
+    try {
+      final bytes = base64Decode(stored);
+      if (bytes.length != 32) {
+        throw const FormatException('Secret matériel PyramidVault invalide.');
+      }
+      return Uint8List.fromList(bytes);
+    } catch (_) {
+      throw StateError('Le secret protégé par le système est illisible ou corrompu.');
+    }
+  }
+
+  static Future<Uint8List> readOrCreateVaultDeviceSecret() async {
+    final existing = await readVaultDeviceSecret();
+    if (existing != null) return existing;
+
+    final random = Random.secure();
+    final bytes = Uint8List.fromList(
+      List<int>.generate(32, (_) => random.nextInt(256)),
+    );
+    final encoded = base64Encode(bytes);
+    await _storage.write(key: _vaultDeviceSecretName, value: encoded);
+    final verified = await readVaultDeviceSecret();
+    if (verified == null || verified.length != 32) {
+      bytes.fillRange(0, bytes.length, 0);
+      throw StateError('Le secret PyramidVault n’a pas pu être vérifié dans le stockage sécurisé.');
+    }
+    bytes.fillRange(0, bytes.length, 0);
+    return verified;
+  }
+
+  static Future<bool> biometricUnlockEnabled() async =>
+      (await _storage.read(key: _biometricUnlockName)) == 'true';
+
+  static Future<void> setBiometricUnlockEnabled(bool enabled) =>
+      _storage.write(key: _biometricUnlockName, value: enabled ? 'true' : 'false');
 
   static Future<Uint8List> readLegacyOrCreateMasterKey() async {
     var hex = await _storage.read(key: _keyName);
