@@ -5,6 +5,7 @@ import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.text.InputType
@@ -126,6 +127,7 @@ class PyramidEngine(private val activity: MainActivity, messenger: BinaryMesseng
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
         try {
             when (call.method) {
+                "androidApiLevel" -> result.success(Build.VERSION.SDK_INT)
                 "shutdown" -> { shutdown(); result.success(null) }
                 "init" -> { initRuntime(call.arguments as Map<*, *>); result.success(null) }
                 "applyConfig" -> { applyConfig(call.arguments as Map<*, *>); result.success(null) }
@@ -176,7 +178,7 @@ class PyramidEngine(private val activity: MainActivity, messenger: BinaryMesseng
                 "evaluate" -> evaluate(call.argument("id")!!, call.argument("js")!!, result)
                 "pdf" -> exportPdf(call.argument("id")!!, result)
                 "devtools" -> {
-                    if (BuildConfig.DEBUG) {
+                    if (((activity.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0)) {
                         runtime?.settings?.setRemoteDebuggingEnabled(true)
                         notice("Débogage distant activé pour cette build de développement.")
                         result.success(null)
@@ -312,7 +314,7 @@ class PyramidEngine(private val activity: MainActivity, messenger: BinaryMesseng
                 else -> ContentBlocking.CookieBehavior.ACCEPT_FIRST_PARTY_AND_ISOLATE_OTHERS
             }
         )
-        rt.settings.setRemoteDebuggingEnabled(BuildConfig.DEBUG && (cfg["remoteDebugging"] as? Boolean ?: false))
+        rt.settings.setRemoteDebuggingEnabled(((activity.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) && (cfg["remoteDebugging"] as? Boolean ?: false))
         GeckoPreferenceController.setGeckoPref("privacy.resistFingerprinting", rfp, GeckoPreferenceController.PREF_BRANCH_USER)
         GeckoPreferenceController.setGeckoPref("toolkit.telemetry.enabled", false, GeckoPreferenceController.PREF_BRANCH_USER)
         GeckoPreferenceController.setGeckoPref("toolkit.telemetry.unified", false, GeckoPreferenceController.PREF_BRANCH_USER)
@@ -548,6 +550,9 @@ class PyramidEngine(private val activity: MainActivity, messenger: BinaryMesseng
                 // Arbitrary intent:// URIs can carry component, package and selector data.
                 val external = setOf("market", "mailto", "tel", "sms", "geo")
                 if (scheme in external) {
+                    if (!request.hasUserGesture) {
+                        return GeckoResult.fromValue(AllowOrDeny.DENY)
+                    }
                     try {
                         activity.startActivity(Intent(Intent.ACTION_VIEW, parsed).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                     } catch (e: ActivityNotFoundException) {
@@ -562,7 +567,7 @@ class PyramidEngine(private val activity: MainActivity, messenger: BinaryMesseng
                 // URLs and privileged engine schemes are not web origins.
                 val allowed = when (scheme) {
                     "http", "https" -> !parsed.host.isNullOrBlank()
-                    "blob", "data" -> true
+                    "blob" -> true
                     "about" -> uri.equals("about:blank", ignoreCase = true)
                     else -> false
                 }
