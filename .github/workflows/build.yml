@@ -303,6 +303,9 @@ jobs:
         with:
           python-version: '3.12'
 
+      - name: Configure iOS Keychain Sharing and Face ID usage
+        run: python scripts/configure_ios_keychain_entitlements.py
+
       - name: Apply supplied PyramidBrowser logo to iOS app icon
         run: |
           python -m pip install --disable-pip-version-check Pillow
@@ -314,13 +317,30 @@ jobs:
       - name: Generate Drift database code
         run: dart run build_runner build --delete-conflicting-outputs
 
+      - name: Install iOS CocoaPods
+        run: |
+          cd ios
+          pod install
+
       - name: Build unsigned iOS application
-        run: flutter build ios --release --no-codesign
+        shell: bash
+        run: |
+          xcodebuild \
+            -workspace ios/Runner.xcworkspace \
+            -scheme Runner \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build/ios/DerivedData \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build
 
       - name: Package unsigned IPA
         shell: bash
         run: |
-          APP_PATH="build/ios/iphoneos/Runner.app"
+          APP_PATH="build/ios/DerivedData/Build/Products/Release-iphoneos/Runner.app"
           IPA_DIR="build/ios/ipa"
           if [ ! -d "$APP_PATH" ]; then
             echo "The iOS application bundle was not generated."
