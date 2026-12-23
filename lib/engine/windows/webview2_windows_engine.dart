@@ -572,9 +572,22 @@ class WebView2WindowsEngine implements BrowserEngineController {
   }
 
   bool _isNavigationBlocked(WebUri? url) {
-    if (url == null) return false;
+    if (url == null) return true;
     final uri = Uri.tryParse(url.toString());
-    if (uri == null || uri.host.isEmpty) return false;
+    if (uri == null) return true;
+
+    final scheme = uri.scheme.toLowerCase();
+    final isWebPage = scheme == 'http' || scheme == 'https';
+    final isBlob = scheme == 'blob';
+    final isBlankPage = scheme == 'about' && uri.toString().toLowerCase() == 'about:blank';
+
+    // Block file/content/JavaScript and browser-internal schemes even when the
+    // parsed URL has no host. Only normal web origins and inert internal pages
+    // are eligible for top-level navigation.
+    if (!isWebPage && !isBlob && !isBlankPage) return true;
+    if (isWebPage && uri.host.isEmpty) return true;
+    if (!isWebPage) return false;
+
     final host = uri.host.toLowerCase();
     return _privacyBlockedHosts.any((domain) => host == domain || host.endsWith('.$domain'));
   }

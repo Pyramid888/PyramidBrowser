@@ -116,6 +116,9 @@ jobs:
       - name: Test PyramidVault encrypted preferences
         run: flutter test test/pyramid_vault_preferences_test.dart
 
+      - name: Test PyramidVault field cipher
+        run: flutter test test/pyramid_vault_field_cipher_test.dart
+
       - name: Export release signing SHA-1 for Google OAuth
         shell: bash
         run: |

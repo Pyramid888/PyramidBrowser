@@ -1,89 +1,134 @@
-# PyramidVault — modèle de menace et limites
+# PyramidVault — modèle de menace et défense en profondeur
 
-## Objectif
+**État du document :** conception défensive et limites connues du code. Ce document n'est ni une certification ni un audit d'intrusion indépendant.
 
-PyramidVault ajoute un chiffrement au repos propre à PyramidBrowser. Il est destiné à protéger les données lorsque l'application est fermée ou verrouillée, quand un profil ou un fichier est copié hors du répertoire privé, et contre une lecture opportuniste du stockage par un autre utilisateur du même appareil.
+## 1. Objectif et périmètre
 
-Il ne constitue pas un nouveau sandbox du système d'exploitation et ne peut pas rendre un processus compromis incapable de lire les données qu'il utilise. Aucun logiciel côté client ne peut honnêtement garantir une inviolabilité absolue.
+PyramidVault protège les données locales de PyramidBrowser au repos, après verrouillage et pendant les transitions entre profils. Il ajoute une enveloppe cryptographique autour des clés, une base SQLCipher, le chiffrement des préférences et le scellement de certains fichiers.
 
-## Clés et chiffrement
+Il ne peut pas rendre un processus compromis incapable de lire les données qu'il utilise. Pendant une session, le moteur doit recevoir les URL, le contenu des pages et les cookies en clair. Le système d'exploitation doit donc rester la frontière de sécurité contre une compromission du renderer.
 
-- La phrase secrète de l'utilisateur n'est pas persistée par l'application.
-- Une clé de données aléatoire de 256 bits est enveloppée par une clé dérivée avec Argon2id : 64 MiB de mémoire, 3 passes, parallélisme 1 et sortie de 256 bits.
-- La clé enveloppée est protégée par AES-256-GCM et des paramètres associés au format PyramidVault.
-- Les fichiers scellés utilisent AES-256-GCM par blocs de 1 MiB, avec nonce aléatoire, compteur authentifié et marqueur de fin authentifié. Un bloc manquant, réordonné ou modifié fait échouer la restauration.
-- Les préférences applicatives passent par PyramidVaultPreferences, qui chiffre aussi bien les noms de clés que leurs valeurs.
-- Les données SQLite sont chiffrées par SQLCipher pendant leur utilisation ; l'ouverture échoue si PRAGMA cipher_version indique que le moteur SQLCipher n'est pas chargé. La base est également scellée par PyramidVault à l'arrêt.
-- Les clés de chiffrement, jetons de renouvellement Google Windows et phrases de synchronisation enveloppées sont conservés dans le stockage natif sécurisé lorsque disponible.
+## 2. Modèle de clés actuel
 
-L'utilisateur doit choisir une phrase secrète longue et unique. Une phrase faible reste vulnérable aux essais hors ligne. La perte de la phrase secrète signifie la perte des données si aucune copie de sauvegarde déchiffrable n'existe. Il n'y a pas de mécanisme de récupération caché.
+Le format v2 utilise :
+- une clé de données de 256 bits, aléatoire ;
+- une clé dérivée de la phrase secrète avec Argon2id (64 Mio, 3 passes, parallélisme 1) ;
+- un secret aléatoire indépendant stocké dans le stockage natif sécurisé ;
+- une combinaison HMAC-SHA-256 séparée par domaine, puis AES-256-GCM avec données associées versionnées pour envelopper la clé de données.
 
-## Données couvertes dans cette version
+La base est protégée par SQLCipher pendant son utilisation et son fichier est scellé par PyramidVault lors du verrouillage propre. Les préférences applicatives passent par PyramidVaultPreferences, qui chiffre les clés logiques et les valeurs. Les fichiers téléchargés contrôlés par l'application sont déplacés dans un répertoire privé et scellés au verrouillage.
 
-| Surface | Protection appliquée | Limite importante |
+### Protection des secrets par plateforme
+
+| Plateforme | Stockage du secret local | Authentification supplémentaire | Limites |
+|---|---|---|---|
+| Android | flutter_secure_storage 10, Android Keystore et chiffrement authentifié. Quand l'option biométrique est activée, le secret passe par AndroidOptions.biometric(enforceBiometrics: true). | La lecture du secret est protégée par l'authentification de l'appareil configurée par Android. | Keystore peut être matériellement adossé à TEE/StrongBox, mais cela dépend du modèle et du système. La documentation du plugin indique une contrainte stricte à partir d'Android 9. |
+| iOS | Keychain ; quand l'option biométrique est activée, IOSOptions useSecureEnclave + userPresence est demandé. | Face ID, Touch ID ou code de l'appareil selon la politique Keychain. | Secure Enclave est utilisé lorsqu'il est disponible ; le plugin peut retomber sur Keychain avec les mêmes contrôles d'accès si ce matériel n'est pas disponible. |
+| Windows | flutter_secure_storage Windows : valeur AES-GCM conservée dans un fichier applicatif, avec clé de chiffrement protégée par Windows Credential Manager. | Windows Hello est demandé par local_auth avant le déverrouillage lorsque l'option est activée. | Le contrôle Windows Hello est un contrôle d'interface/application ; le backend Windows ne lie pas cryptographiquement le fichier de clé à la biométrie comme le fait Keychain/Secure Enclave sur iOS ou l'option biométrique Android. Ce n'est pas une enclave TPM garantie. |
+
+La phrase secrète reste nécessaire en plus de l'authentification locale. La biométrie n'est pas utilisée comme matériau de dérivation Argon2id et ne remplace pas le secret de l'utilisateur.
+
+**Migration :** le coffre v1 est lu avec son ancien format puis ré-enveloppé en v2 au premier déverrouillage réussi. La migration du stockage Android v9 vers flutter_secure_storage 10 doit être vérifiée sur un appareil possédant déjà une installation réelle avant publication.
+
+## 3. Données couvertes et état des caches
+
+| Surface | Protection actuelle | Limite restante |
 |---|---|---|
-| Favoris, historique, mots de passe, notes, collections, autorisations, statistiques, métadonnées des téléchargements | SQLCipher + chiffrement des champs et scellement du fichier | La base est déchiffrée par SQLCipher dans la mémoire du processus pendant l'utilisation |
-| Préférences et session | Clés et valeurs applicatives chiffrées par PyramidVaultPreferences | Les préférences internes de plugins tiers ne passent pas nécessairement par cet adaptateur |
-| Fichiers téléchargés et fichiers partiels gérés par l'application | Répertoire privé Application Support ; scellement au verrouillage ; migration des anciens chemins publics | Les fichiers sont temporairement présents en clair pendant le téléchargement et l'utilisation |
-| Profil Windows WebView2 | Répertoire utilisateur distinct, accès exclusif et archive chiffrée à l'arrêt | WebView2 doit utiliser un répertoire en clair pendant que le moteur fonctionne ; un arrêt brutal peut le laisser en clair jusqu'au prochain démarrage |
-| Cookies et stockage des sites sur Android/iOS | Sessions Gecko privées et magasins WKWebView non persistants | Les connexions aux sites ne sont pas conservées après verrouillage/redémarrage |
-| Scripts et règles d'extensions WebKit iOS | Fichiers de l'extension scellés à l'arrêt | Les scripts doivent être déchiffrés en mémoire pendant l'utilisation |
-| Jeton OAuth Windows et secret de synchronisation | Enveloppe PyramidVault à l'intérieur du stockage sécurisé du système | Les jetons gérés directement par le SDK Google mobile restent sous la protection Keychain/Android de Google et du système |
-| Permissions natives de sites | Conservées en mémoire côté moteur, préférences applicatives chiffrées en base | Les autorisations système de caméra, micro et localisation restent gérées par Android/iOS |
+| Historique, favoris, mots de passe, notes, collections, permissions et statistiques | Tables SQLCipher et chiffrement de champs | Les pages et données consultées sont présentes en mémoire pendant l'utilisation. |
+| Paramètres et état de session/onglets | PyramidVaultPreferences : noms de clés et valeurs chiffrés | Les préférences propres à certains plugins tiers, au runtime natif ou au système ne sont pas toutes sous cet adaptateur. |
+| Téléchargements et fichiers partiels | Répertoire privé, chiffrement au verrouillage, récupération des fichiers temporaires | Le fichier téléchargé est nécessairement en clair pendant sa création et son ouverture. |
+| Cache et données de sites Android | GeckoView utilise des sessions privées ; le stockage de sites n'est pas conservé comme un profil de navigation persistant | Le moteur traite les réponses réseau en mémoire ; cela ne signifie pas que chaque buffer interne du processus est effacé physiquement. |
+| Cache et données de sites iOS | WKWebsiteDataStore non persistant pour les vues de navigation | Données éphémères pendant la session ; les diagnostics et caches du système restent sous iOS. |
+| Profil Windows WebView2 | Profil séparé, dossier utilisateur exclusif, extensions du runtime désactivées, archive chiffrée à l'arrêt propre | WebView2 exige un dossier en clair pendant son fonctionnement. Un arrêt brutal peut laisser ce profil en clair jusqu'au prochain démarrage et à sa récupération. |
+| Fichiers d'extensions WebKit iOS | Scellement PyramidVault des scripts/règles enregistrés par le plugin local | Les scripts actifs sont chargés en mémoire. Les extensions Gecko Android restent dans le sandbox de l'application et le chiffrement du stockage Android, pas dans le format de fichiers PyramidVault. |
+| Clés OAuth et secrets de synchronisation gérés par l'application | Stockage sécurisé natif ; certains secrets enveloppés une seconde fois | Les SDK d'identité peuvent avoir leurs propres caches et journaux natifs. |
 
-Android utilise le sandbox de l'application et le chiffrement de stockage du système ; allowBackup=false désactive les sauvegardes Android automatiques de l'application. Sur iOS, les fichiers de l'espace Application Support reçoivent la protection de fichiers Complete en plus du chiffrement applicatif. Windows dépend aussi des ACL et du chiffrement du volume, en complément de SQLCipher et des fichiers scellés.
+Le terme « toutes les données » ne peut donc pas être garanti pour chaque octet temporaire créé par Flutter, les moteurs, les pilotes, le système, le fichier d'échange, les dumps, les snapshots, les sauvegardes ou les plugins tiers. Le code chiffre les surfaces applicatives contrôlées et documente les surfaces qui restent gérées par l'OS ou le moteur.
 
-## Attaques envisagées et mesures
+## 4. Défense en profondeur par moteur
 
-| Scénario | Défense | Risque résiduel |
+### Android — GeckoView
+
+Mesures dans le code :
+- sessions usePrivateMode(true) et Content Blocking Strict ;
+- accès de fichiers locaux refusé dans le délégué de navigation (file:, content: et schémas actifs refusés) ;
+- HTTPS-only respecté par les réglages Gecko ;
+- about:config et le débogage distant désactivés dans les builds de production ;
+- télémétrie facultative, Health Report, études et demandes Crash Pull désactivés ;
+- permissions d'extensions tierces refusées par défaut jusqu'à ce qu'une interface de consentement granulaire soit disponible.
+
+Limite : les processus de rendu, le sandbox Gecko et l'isolation Fission sont gérés par GeckoView et Android. Dart ne peut ni remplacer le sandbox Android ni corriger une faille noyau/renderer.
+
+### iOS — WKWebView
+
+Mesures dans le code :
+- WKWebsiteDataStore.nonPersistent() ;
+- inspection distante désactivée ;
+- pont de messages pyramid placé dans un WKContentWorld séparé du monde JavaScript de la page ;
+- contrôles de l'origine et du cadre principal sur les messages ;
+- navigation locale file:/content: et schémas JavaScript refusés ;
+- fichiers applicatifs protégés avec FileProtectionType.complete.
+
+Limite : le processus de contenu, l'IPC WebKit, les politiques ATS et le sandbox sont des fonctions d'iOS. PyramidBrowser ne peut pas désactiver les diagnostics système ni garantir que le système n'enregistre aucun événement.
+
+### Windows — WebView2
+
+Mesures dans le code :
+- dossier de profil séparé avec accès exclusif ;
+- allowSingleSignOnUsingOSPrimaryAccount=false ;
+- extensions du runtime désactivées ;
+- accès file:, content: et schémas internes refusés par les réglages et le contrôle de navigation ;
+- inspection distante désactivée ;
+- tracking prevention activée ;
+- SmartScreen de réputation désactivé (reputationCheckingRequired=false) pour éviter les requêtes facultatives de réputation vers Microsoft ;
+- isCustomCrashReportingEnabled=true pour empêcher WebView2 de téléverser les données de crash à Microsoft.
+
+Limites : WebView2 collecte des diagnostics requis pour performance et fiabilité même quand les paramètres de diagnostic facultatifs de Windows sont désactivés. Le code Flutter n'a pas de contrôle sur tous les processus, services et composants Windows. La désactivation de SmartScreen réduit la protection contre l'hameçonnage et les téléchargements dangereux ; l'application l'indique à l'utilisateur. Il n'existe pas d'argument Chromium documenté qui garantisse l'arrêt de tous les diagnostics internes du runtime.
+
+## 5. Les cinq surfaces d'attaque prioritaires
+
+### 1. Pont JavaScript natif trop permissif
+Un pont accessible depuis le monde de la page peut être invoqué par un script injecté ou une faille XSS. Le pont WKWebKit a été déplacé dans un monde de contenu séparé et ses messages sont filtrés. Les ponts natifs Android doivent rester limités à des fonctions non privilégiées et valider chaque origine et argument.
+
+### 2. Navigation file://, content:// et schémas actifs
+Une page locale avec JavaScript peut exposer des fichiers privés si les réglages de WebView donnent accès au système de fichiers. Les navigateurs doivent bloquer ces schémas dans la navigation distante et ne pas activer les accès universels aux fichiers. PyramidBrowser les refuse désormais dans les navigateurs natifs.
+
+### 3. Permissions d'extensions automatiques
+Une extension peut demander un accès à tous les sites, aux onglets, aux données privées ou à des données techniques. L'ancienne configuration Gecko acceptait automatiquement ces permissions ; les demandes d'extensions sont maintenant refusées par défaut. Cela restreint temporairement l'installation d'extensions tierces jusqu'à l'ajout d'un écran de consentement détaillé.
+
+### 4. Données au repos non chiffrées ou temporaires
+Une base SQLite standard, un fichier de téléchargement, un profil WebView2, un fichier temporaire, un cache disque ou un export peut révéler l'historique et les sessions. SQLCipher, le scellement AES-GCM, les répertoires privés, la récupération après crash et le nettoyage des fichiers orphelins réduisent ce risque. WebView2 doit toutefois conserver son profil actif en clair.
+
+### 5. Compromission du renderer et fuite mémoire
+Une vulnérabilité du moteur peut permettre d'exécuter du code dans le processus de rendu ou, plus gravement, d'atteindre le processus navigateur. Une fois PyramidVault déverrouillé, la clé et les données lues sont accessibles au processus autorisé. Dart ne peut pas empêcher un processus compromis, un administrateur ou le noyau de lire sa mémoire. Les buffers contrôlés sont effacés au mieux, mais le garbage collector, les copies natives, les pages mémoire et les dumps empêchent une garantie d'effacement total.
+
+## 6. Télémétrie et rapports
+
+| Fournisseur | Mesures applicatives | Ce qui reste hors du contrôle de PyramidBrowser |
 |---|---|---|
-| Vol de l'appareil éteint | Phrase secrète + Argon2id + AES-GCM ; chiffrement du système | Une phrase faible reste attaquable hors ligne |
-| Copie de la base ou des fichiers scellés | SQLCipher et AES-GCM avec vérification d'intégrité | Une copie des données ne protège pas contre un appareil déjà déverrouillé |
-| Modification, troncature ou réordonnancement de blocs | Authentification GCM de chaque bloc et séquence | Une corruption provoque une erreur et peut rendre le fichier inutilisable |
-| Page Web malveillante / exécution de script dans une page | Isolation et sandbox des moteurs, restrictions de permissions, stockage Web mobile non persistant, absence de débogage distant par défaut | Une faille d'exécution ou de sandbox dans le moteur reste possible |
-| Compromission du processus de rendu | Séparation native fournie par GeckoView, WKWebView et WebView2 ; données applicatives chiffrées au repos | Une faille de sandbox escape ou d'IPC peut encore atteindre le processus hôte ; le chiffrement au repos ne protège pas les données déjà déchiffrées en mémoire |
-| Extension malveillante | Contrôle d'installation et stockage privé ; fichiers iOS scellés | Une extension active peut lire les pages et permissions qui lui sont accordées ; l'état interne du profil Gecko Android reste géré par Gecko et le sandbox Android |
-| Accès d'un autre utilisateur standard | Répertoires privés de l'application, ACL et protections de fichiers du système | Un administrateur, un noyau compromis ou un logiciel exécuté avec le même compte peut dépasser ces protections |
-| Coupure de courant ou crash pendant la restauration/scellement | Fichiers de travail temporaires supprimés/nettoyés au prochain passage ; remplacement des fichiers scellés avec sauvegarde temporaire chiffrée ; validation d'intégrité | La suppression logique ne garantit pas l'effacement physique des blocs SSD, snapshots ou sauvegardes |
-| Exfiltration par rapports de plantage | Pas de service d'analyse applicative intégré ; réglages Gecko de télémétrie facultative désactivés ; WebView2 configuré pour ne pas transmettre les dumps de plantage à Microsoft | Les paramètres internes d'un moteur et les diagnostics système obligatoires restent sous le contrôle du fournisseur et de l'OS |
+| Mozilla | Préférences Gecko de collecte facultative et demandes Crash Pull désactivées ; aucun appel applicatif au service Socorro | Les comportements internes du runtime et ceux d'Android ne peuvent pas être neutralisés par un filtre Dart. |
+| Microsoft | SmartScreen facultatif désactivé ; rapports de crash WebView2 désactivés via son API dédiée | WebView2 annonce collecter des diagnostics requis de performance/fiabilité, indépendamment du réglage Windows de diagnostic facultatif. |
+| Apple | Aucun collecteur MetricKit ajouté ; WebKit éphémère ; pas d'envoi applicatif vers un service de diagnostics Apple | iOS contrôle ses diagnostics système et les données système. L'application ne les contourne pas. |
 
-## Télémétrie, crashs et fournisseurs
+Le filtre de requêtes WebView2 agit sur les ressources Web interceptées par le contrôle. Il ne voit pas nécessairement les communications du runtime, de Windows, de GeckoView, de WebKit ou des services système. Un pare-feu complet au niveau de l'appareil nécessiterait des mécanismes OS spécifiques : Android VPNService, iOS Network Extension avec entitlements et Windows Filtering Platform. Un filtre Dart n'est pas un pare-feu système multiplateforme.
 
-### Mozilla / GeckoView
+Le droit européen n'impose pas de manière générale à un navigateur tiers d'envoyer ses propres rapports d'analyse à Mozilla, Microsoft ou Apple. Les diagnostics et traitements du système sont distincts et restent gouvernés par l'OS, les contrats de plateforme et les réglages de l'utilisateur. Cette section n'est pas un avis juridique.
 
-PyramidBrowser désactive les préférences Gecko de télémétrie et d'envoi facultatif des données de santé, ainsi que l'expérience/études facultatives. La notification de demande de récupération de crash est désactivée. Cela ne permet pas de promettre qu'aucune donnée technique n'est jamais traitée par Gecko ou par Android ; aucun mécanisme d'application ne peut neutraliser toutes les communications internes d'une bibliothèque native.
+## 7. Limites explicites
 
-### Microsoft / WebView2
+1. **Pas d'inviolabilité absolue :** une faille de sandbox escape, de noyau ou du processus hôte reste possible.
+2. **Pas de chiffrement de la RAM :** le rendu exige des données déchiffrées pendant l'utilisation.
+3. **Pas de garantie hardware universelle :** Android Keystore peut utiliser TEE/StrongBox selon le matériel ; iOS Secure Enclave est demandé mais peut être indisponible ; Windows Credential Manager n'est pas un TPM garanti.
+4. **Pas d'effacement physique garanti :** delete, écrasement logique, SSD, snapshots et sauvegardes ont des propriétés différentes.
+5. **Pas de zéro-traffic OS garanti :** les diagnostics requis WebView2, les services système et les runtimes natifs restent hors du filtre réseau Dart.
 
-IsCustomCrashReportingEnabled=true est utilisé car la référence API WebView2 précise que cette valeur empêche Windows d'envoyer les données de crash WebView2 à l'endpoint Microsoft. Les pages Microsoft de haut niveau ont présenté des indications contradictoires sur ce booléen ; la référence de propriété API et l'interface Win32 donnent explicitement cette sémantique.
+## 8. Vérifications avant publication
 
-Les vérifications de réputation SmartScreen de WebView2 sont désactivées avec reputationCheckingRequired=false afin de bloquer ces requêtes facultatives pouvant transmettre une URL ou des informations de fichier à Microsoft. Ce choix réduit la protection contre l'hameçonnage et les téléchargements dangereux ; l'application l'explique sur l'écran de déverrouillage Windows. Certaines données de diagnostic WebView2 nécessaires restent néanmoins gérées par Windows et ne peuvent pas être désactivées via l'API du contrôle.
-
-Microsoft indique également que certaines données WebView2 nécessaires à la fiabilité/performance restent gérées par Windows et ne sont pas contrôlables via les API de l'application. PyramidBrowser ne tente pas de contourner les contrôles de diagnostic de Windows.
-
-### Apple / WKWebView
-
-L'application ne branche pas MetricKit pour collecter et envoyer des diagnostics. Les paramètres de diagnostics système d'iOS restent ceux choisis par l'utilisateur dans iOS ; l'application ne les modifie pas et ne tente pas de les contourner. Les données de site de WKWebView sont éphémères.
-
-## Ce que PyramidVault ne peut pas garantir
-
-1. **Confidentialité absolue pendant l'utilisation :** le navigateur doit fournir le texte, les cookies, les mots de passe saisis et les réponses HTTP au moteur et au processus applicatif. Une compromission de ce processus, un debugger autorisé, un administrateur ou le noyau peut les observer.
-2. **Protection contre toute sandbox escape :** PyramidVault n'est pas un correctif de noyau ni un nouveau sandbox. Il ne rend pas les vulnérabilités Gecko/WebKit/WebView2 impossibles.
-3. **Zéro mémoire résiduelle :** Dart, Swift, Kotlin, les runtimes natifs, le garbage collector, les dumps locaux et le système peuvent conserver des copies en mémoire. Le code écrase les principaux buffers de clés explicites, sans garantie d'effacement de toutes les copies.
-4. **Effacement physique :** supprimer un fichier ou le remplacer ne garantit pas l'effacement des blocs sur SSD, snapshots, journaux ou sauvegardes.
-5. **Aucune communication fournisseur :** les requêtes facultatives de réputation SmartScreen sont désactivées ; Windows et les moteurs natifs contrôlent encore certaines communications de diagnostic nécessaires.
-6. **Protection de tout profil natif :** les répertoires internes Gecko Android ne sont pas encore enveloppés intégralement par le format de fichiers PyramidVault ; ils restent dans le sandbox de l'application et protégés par le chiffrement Android du stockage. Les données de site sont en mode privé.
-
-## Vérifications avant publication
-
-- Tester la création, le déverrouillage, une phrase erronée, le changement de phrase secrète et une restauration après crash.
-- Vérifier que les fichiers scellés ne contiennent pas le texte en clair et que toute altération échoue sans fournir de contenu partiel.
-- Inspecter les bases avec un SQLite standard : aucune table ne doit être lisible sans SQLCipher.
-- Tester l'arrêt forcé pendant un téléchargement, un changement de profil, un scellement et un redémarrage.
-- Vérifier les communications réseau avec capture de trafic sur chaque système ; ne pas inférer l'absence de trafic d'une simple liste de domaines bloqués.
-- Tester les permissions, le mode privé et les extensions après verrouillage, déverrouillage et redémarrage.
-- Effectuer une revue indépendante du code natif et des frontières IPC avant de qualifier une version de production.
-
-Le droit européen de la protection des données impose notamment la minimisation, une base juridique pour les traitements et des mesures de sécurité adaptées ; il n'impose pas de manière générale à un navigateur tiers d'envoyer des rapports d'analyse ou de plantage à Mozilla, Microsoft ou Apple. Les diagnostics nécessaires au fonctionnement du système ou d'un runtime restent toutefois soumis aux règles et contrôles du fournisseur du système.
-
-Ce document décrit les mesures du code et les limites identifiées, pas une certification de sécurité ni un audit d'intrusion indépendant.
+- Compiler Android, iOS et Windows après chaque modification des options de stockage natif.
+- Tester la migration v1 vers v2 sur une installation qui possède déjà une base SQLCipher, des préférences et un profil WebView2.
+- Tester l'activation/désactivation biométrique et la perte d'accès au Keystore/Keychain.
+- Vérifier qu'un mot de passe faux, un tag AES-GCM modifié, un fichier tronqué ou une clé système absente ne renvoie jamais de données en clair.
+- Inspecter les bases avec SQLite standard et vérifier que PRAGMA cipher_version répond.
+- Tester arrêt normal, fermeture forcée, coupure pendant restauration et changement de profil.
+- Capturer le trafic de chaque appareil ; ne pas déduire zéro télémétrie d'une liste de domaines bloqués.
+- Faire une revue indépendante des ponts natifs, des délégates d'extensions, des permissions, des frontières IPC et des processus de rendu.

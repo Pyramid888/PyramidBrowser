@@ -176,9 +176,13 @@ class PyramidEngine(private val activity: MainActivity, messenger: BinaryMesseng
                 "evaluate" -> evaluate(call.argument("id")!!, call.argument("js")!!, result)
                 "pdf" -> exportPdf(call.argument("id")!!, result)
                 "devtools" -> {
-                    runtime?.settings?.setRemoteDebuggingEnabled(true)
-                    notice("Débogage distant activé : ouvrez about:debugging dans Firefox sur votre ordinateur.")
-                    result.success(null)
+                    if (BuildConfig.DEBUG) {
+                        runtime?.settings?.setRemoteDebuggingEnabled(true)
+                        notice("Débogage distant activé pour cette build de développement.")
+                        result.success(null)
+                    } else {
+                        result.error("disabled", "Le débogage distant est désactivé dans les builds sécurisées.", null)
+                    }
                 }
                 "perm.set" -> {
                     val key = call.argument<String>("host") + "|" + call.argument<String>("type")
@@ -248,8 +252,29 @@ class PyramidEngine(private val activity: MainActivity, messenger: BinaryMesseng
                 permissions: Array<String>,
                 origins: Array<String>,
                 dataCollectionPermissions: Array<String>
-            ): GeckoResult<WebExtension.PermissionPromptResponse>? =
-                GeckoResult.fromValue(WebExtension.PermissionPromptResponse(true, true, false))
+            ): GeckoResult<WebExtension.PermissionPromptResponse>? {
+                // Fail closed until PyramidBrowser has a per-permission consent screen.
+                notice("Extension refusée : PyramidBrowser exige une validation explicite de ses permissions.")
+                return GeckoResult.fromValue(
+                    WebExtension.PermissionPromptResponse(false, false, false)
+                )
+            }
+
+            override fun onOptionalPrompt(
+                extension: WebExtension,
+                permissions: Array<String>,
+                origins: Array<String>,
+                dataCollectionPermissions: Array<String>
+            ): GeckoResult<AllowOrDeny> =
+                GeckoResult.fromValue(AllowOrDeny.DENY)
+
+            override fun onUpdatePrompt(
+                extension: WebExtension,
+                newPermissions: Array<String>,
+                newOrigins: Array<String>,
+                newDataCollectionPermissions: Array<String>
+            ): GeckoResult<AllowOrDeny> =
+                GeckoResult.fromValue(AllowOrDeny.DENY)
         }
         applyConfig(cfg)
         rt.webExtensionController.installBuiltIn("resource://android/assets/extensions/pyramid-shield/").done({ ext ->
@@ -287,7 +312,7 @@ class PyramidEngine(private val activity: MainActivity, messenger: BinaryMesseng
                 else -> ContentBlocking.CookieBehavior.ACCEPT_FIRST_PARTY_AND_ISOLATE_OTHERS
             }
         )
-        rt.settings.setRemoteDebuggingEnabled(cfg["remoteDebugging"] as? Boolean ?: false)
+        rt.settings.setRemoteDebuggingEnabled(BuildConfig.DEBUG && (cfg["remoteDebugging"] as? Boolean ?: false))
         GeckoPreferenceController.setGeckoPref("privacy.resistFingerprinting", rfp, GeckoPreferenceController.PREF_BRANCH_USER)
         GeckoPreferenceController.setGeckoPref("toolkit.telemetry.enabled", false, GeckoPreferenceController.PREF_BRANCH_USER)
         GeckoPreferenceController.setGeckoPref("toolkit.telemetry.unified", false, GeckoPreferenceController.PREF_BRANCH_USER)
@@ -516,12 +541,15 @@ class PyramidEngine(private val activity: MainActivity, messenger: BinaryMesseng
 
             override fun onLoadRequest(session: GeckoSession, request: GeckoSession.NavigationDelegate.LoadRequest): GeckoResult<AllowOrDeny>? {
                 val uri = request.uri
-                val external = listOf("intent:", "market:", "mailto:", "tel:", "sms:", "geo:")
-                if (external.any { uri.startsWith(it) }) {
+                val parsed = Uri.parse(uri)
+                val scheme = parsed.scheme?.lowercase() ?: return GeckoResult.fromValue(AllowOrDeny.DENY)
+
+                // Only well-known external protocols may leave the browser.
+                // Arbitrary intent:// URIs can carry component, package and selector data.
+                val external = setOf("market", "mailto", "tel", "sms", "geo")
+                if (scheme in external) {
                     try {
-                        val intent = if (uri.startsWith("intent:")) Intent.parseUri(uri, Intent.URI_INTENT_SCHEME) else Intent(Intent.ACTION_VIEW, Uri.parse(uri))
-                        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                        activity.startActivity(intent)
+                        activity.startActivity(Intent(Intent.ACTION_VIEW, parsed).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                     } catch (e: ActivityNotFoundException) {
                         notice("Aucune application pour ouvrir ce lien")
                     } catch (e: Exception) {
@@ -529,7 +557,16 @@ class PyramidEngine(private val activity: MainActivity, messenger: BinaryMesseng
                     }
                     return GeckoResult.fromValue(AllowOrDeny.DENY)
                 }
-                return GeckoResult.fromValue(AllowOrDeny.ALLOW)
+
+                // Remote pages remain supported. Local file/content URLs, script
+                // URLs and privileged engine schemes are not web origins.
+                val allowed = when (scheme) {
+                    "http", "https" -> !parsed.host.isNullOrBlank()
+                    "blob", "data" -> true
+                    "about" -> uri.equals("about:blank", ignoreCase = true)
+                    else -> false
+                }
+                return GeckoResult.fromValue(if (allowed) AllowOrDeny.ALLOW else AllowOrDeny.DENY)
             }
 
             override fun onNewSession(session: GeckoSession, uri: String): GeckoResult<GeckoSession>? {

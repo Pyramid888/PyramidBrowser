@@ -160,6 +160,24 @@ final class WebTab: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMessag
             return
         }
         let isMain = navigationAction.targetFrame?.isMainFrame ?? true
+        let isHttpPage = scheme == "http" || scheme == "https"
+        let isSafeInternalPage = scheme == "blob" ||
+            (scheme == "about" && (!isMain || url.absoluteString.lowercased() == "about:blank"))
+
+        // Do not let a remote page navigate into local files, content providers,
+        // JavaScript URLs or privileged WebKit schemes.
+        if ["file", "content", "javascript", "vbscript", "ftp", "chrome", "resource"].contains(scheme) {
+            decisionHandler(.cancel, preferences)
+            return
+        }
+        if !isHttpPage && !isSafeInternalPage {
+            decisionHandler(.cancel, preferences)
+            return
+        }
+        if isMain && isHttpPage && url.host?.isEmpty != false {
+            decisionHandler(.cancel, preferences)
+            return
+        }
         if scheme == "http", isMain, plugin?.cfg.httpsOnly == true, !allowedHttpHosts.contains(url.host ?? "") {
             var c = URLComponents(url: url, resolvingAgainstBaseURL: false)
             c?.scheme = "https"
