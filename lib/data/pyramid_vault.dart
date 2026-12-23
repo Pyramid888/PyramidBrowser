@@ -194,6 +194,10 @@ class PyramidVault {
     try {
       final auth = LocalAuthentication();
       if (Platform.isWindows) return await auth.isDeviceSupported();
+      if (Platform.isAndroid) {
+        final apiLevel = await _platformChannel.invokeMethod<int>('androidApiLevel');
+        if (apiLevel == null || apiLevel < 28) return false;
+      }
       if (!await auth.canCheckBiometrics) return false;
       return (await auth.getAvailableBiometrics()).isNotEmpty;
     } catch (_) {
@@ -242,7 +246,7 @@ class PyramidVault {
     // Elle est migrée dans le coffre ; le second secret est indépendant et
     // reste dans le stockage natif sécurisé.
     final masterKey = await KeyVault.readLegacyOrCreateMasterKey();
-    final deviceSecret = await KeyVault.readOrCreateVaultDeviceSecret(useBiometrics: useBiometrics);
+    final deviceSecret = await KeyVault.readOrCreateVaultDeviceSecret();
     try {
       final document = await _wrapMasterKeyDocument(
         masterKey,
