@@ -18,12 +18,16 @@ class KeyVault {
   static Future<Uint8List?> readVaultDeviceSecret() async {
     final stored = await _storage.read(key: _vaultDeviceSecretName);
     if (stored == null) return null;
+    List<int>? bytes;
     try {
-      final bytes = base64Decode(stored);
+      bytes = base64Decode(stored);
       if (bytes.length != 32) {
-        throw const FormatException('Secret matériel PyramidVault invalide.');
+        bytes.fillRange(0, bytes.length, 0);
+        throw const FormatException('Secret de périphérique PyramidVault invalide.');
       }
-      return Uint8List.fromList(bytes);
+      final result = Uint8List.fromList(bytes);
+      bytes.fillRange(0, bytes.length, 0);
+      return result;
     } catch (_) {
       throw StateError('Le secret protégé par le système est illisible ou corrompu.');
     }
