@@ -236,7 +236,9 @@ class _PyramidAppState extends State<PyramidApp> {
                           title: Text(
                             Platform.isWindows
                                 ? 'Utiliser Windows Hello'
-                                : 'Exiger la biométrie',
+                                : Platform.isIOS
+                                    ? 'Face ID, Touch ID ou code de l’appareil'
+                                    : 'Exiger une biométrie forte',
                           ),
                           subtitle: const Text(
                             'Vérification supplémentaire. La phrase secrète reste nécessaire.',
