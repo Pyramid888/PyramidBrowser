@@ -68,17 +68,20 @@ class PyramidVault {
     return file;
   }
 
-  static Future<bool> hasExistingVault() async {
-    final file = await _file();
+  static Future<void> _recoverVaultFileState(File file) async {
     final backup = File(file.path + '.bak');
     final temporary = File(file.path + '.tmp');
-
     if (!await file.exists() && await backup.exists()) {
       await backup.rename(file.path);
     } else if (await file.exists() && await backup.exists()) {
       await backup.delete();
     }
     if (await temporary.exists()) await temporary.delete();
+  }
+
+  static Future<bool> hasExistingVault() async {
+    final file = await _file();
+    await _recoverVaultFileState(file);
     return file.exists();
   }
 
@@ -230,14 +233,7 @@ class PyramidVault {
   static Future<void> create(String passphrase) async {
     _validatePassphrase(passphrase);
     final file = await _file();
-    final backup = File(file.path + '.bak');
-    final temporary = File(file.path + '.tmp');
-    if (!await file.exists() && await backup.exists()) {
-      await backup.rename(file.path);
-    } else if (await file.exists() && await backup.exists()) {
-      await backup.delete();
-    }
-    if (await temporary.exists()) await temporary.delete();
+    await _recoverVaultFileState(file);
     if (await file.exists()) {
       throw const PyramidVaultException('Un coffre PyramidVault existe déjà. Déverrouillez-le plutôt que de le remplacer.');
     }
@@ -257,8 +253,12 @@ class PyramidVault {
 
       // La copie historique n'est supprimée qu'après la validation du nouveau
       // document. Le secret de périphérique reste dans le coffre natif.
-      await KeyVault.eraseLegacyMasterKey();
       _masterKey = Uint8List.fromList(masterKey);
+      // Un échec de suppression ne rend pas le coffre illisible : la copie
+      // reste dans le stockage natif sécurisé, jamais dans un fichier clair.
+      try {
+        await KeyVault.eraseLegacyMasterKey();
+      } catch (_) {}
     } catch (_) {
       if (await File(file.path + '.tmp').exists()) {
         await File(file.path + '.tmp').delete();
@@ -283,16 +283,8 @@ class PyramidVault {
     if (useBiometrics) await _authenticateForUnlock();
 
     final file = await _file();
-    final backup = File(file.path + '.bak');
-    final temporary = File(file.path + '.tmp');
-
     // Récupération transactionnelle d'une rotation ou migration interrompue.
-    if (!await file.exists() && await backup.exists()) {
-      await backup.rename(file.path);
-    } else if (await file.exists() && await backup.exists()) {
-      await backup.delete();
-    }
-    if (await temporary.exists()) await temporary.delete();
+    await _recoverVaultFileState(file);
     if (!await file.exists()) {
       throw const PyramidVaultException('Le coffre PyramidVault n’a pas encore été créé.');
     }
