@@ -54,44 +54,87 @@ def configure_project() -> None:
     if not PROJECT.is_file():
         raise FileNotFoundError(f"Missing generated Xcode project: {PROJECT}")
 
-    original = PROJECT.read_text(encoding="utf-8")
-    pattern = re.compile(
-        r"(?P<prefix>isa = XCBuildConfiguration;\s*\n\s*buildSettings = \{)"
-        r"(?P<body>.*?)"
-        r"(?P<suffix>\n\s*\};\s*\n\s*name = (?P<configuration>Debug|Profile|Release);)",
-        re.DOTALL,
-    )
+    lines = PROJECT.read_text(encoding="utf-8").splitlines(keepends=True)
     changed: set[str] = set()
+    index = 0
 
-    def patch(match: re.Match[str]) -> str:
-        body = match.group("body")
-        configuration = match.group("configuration")
-        if "PRODUCT_BUNDLE_IDENTIFIER" not in body or "RunnerTests" in body:
-            return match.group(0)
+    while index < len(lines):
+        if "isa = XCBuildConfiguration;" not in lines[index]:
+            index += 1
+            continue
 
-        entitlement_path = ENTITLEMENTS[configuration].relative_to(Path("ios")).as_posix()
-        entitlement_line = f"CODE_SIGN_ENTITLEMENTS = {entitlement_path};"
-        lines = body.splitlines()
-        existing_index = next(
-            (index for index, line in enumerate(lines) if "CODE_SIGN_ENTITLEMENTS" in line),
+        settings_line = next(
+            (
+                position
+                for position in range(index + 1, min(index + 16, len(lines)))
+                if re.search(r"\bbuildSettings\s*=\s*\{", lines[position])
+            ),
             None,
         )
-        if existing_index is None:
-            lines.append("\t\t\t\t" + entitlement_line)
-        else:
-            indentation = lines[existing_index][: len(lines[existing_index]) - len(lines[existing_index].lstrip())]
-            lines[existing_index] = indentation + entitlement_line
-        changed.add(configuration)
-        return match.group("prefix") + "\n" + "\n".join(lines) + match.group("suffix")
+        if settings_line is None:
+            index += 1
+            continue
 
-    updated = pattern.sub(patch, original)
-    if changed != {"Debug", "Profile", "Release"}:
+        settings_start = settings_line + 1
+        settings_end = settings_start
+        while settings_end < len(lines) and lines[settings_end].strip() != "};":
+            settings_end += 1
+        if settings_end >= len(lines):
+            raise RuntimeError("Unterminated buildSettings dictionary in project.pbxproj.")
+
+        # The configuration name belongs to the outer XCBuildConfiguration
+        # object, immediately after its buildSettings dictionary.
+        configuration = None
+        for position in range(settings_end + 1, min(settings_end + 10, len(lines))):
+            match = re.search(r"\bname\s*=\s*(Debug|Profile|Release)\s*;", lines[position])
+            if match:
+                configuration = match.group(1)
+                break
+            if "isa = XCBuildConfiguration;" in lines[position]:
+                break
+
+        body = lines[settings_start:settings_end]
+        body_text = "".join(body)
+        is_runner_target = (
+            "PRODUCT_BUNDLE_IDENTIFIER" in body_text
+            and "RunnerTests" not in body_text
+        )
+
+        if configuration in ENTITLEMENTS and is_runner_target:
+            entitlement_path = ENTITLEMENTS[configuration].relative_to(Path("ios")).as_posix()
+            entitlement_line = f"CODE_SIGN_ENTITLEMENTS = {entitlement_path};"
+
+            existing = next(
+                (
+                    offset
+                    for offset, line in enumerate(body)
+                    if "CODE_SIGN_ENTITLEMENTS" in line
+                ),
+                None,
+            )
+            if existing is None:
+                indentation = "\t\t\t\t"
+                body.append(indentation + entitlement_line + "\n")
+            else:
+                old_line = body[existing]
+                indentation = old_line[: len(old_line) - len(old_line.lstrip())]
+                body[existing] = indentation + entitlement_line + "\n"
+
+            lines[settings_start:settings_end] = body
+            # Recompute the position because the body may have gained a line.
+            settings_end = settings_start + len(body)
+            changed.add(configuration)
+
+        index = settings_end + 1
+
+    required = {"Debug", "Profile", "Release"}
+    if changed != required:
         raise RuntimeError(
             "Could not configure all Runner build configurations for Keychain Sharing; "
             f"found: {sorted(changed)}. Review the generated project.pbxproj before building."
         )
 
-    PROJECT.write_text(updated, encoding="utf-8")
+    PROJECT.write_text("".join(lines), encoding="utf-8")
 
 
 def main() -> None:
