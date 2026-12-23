@@ -18,6 +18,7 @@ class KeyVault {
   static final FlutterSecureStorage _biometricStorage = FlutterSecureStorage(
     aOptions: AndroidOptions.biometric(
       enforceBiometrics: true,
+      biometricType: AndroidBiometricType.strongBiometricOnly,
       biometricPromptTitle: 'Déverrouiller PyramidVault',
       biometricPromptSubtitle: 'Confirmez votre identité pour accéder aux données locales.',
     ),
