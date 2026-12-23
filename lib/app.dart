@@ -35,6 +35,8 @@ class _PyramidAppState extends State<PyramidApp> {
 
   bool _checkingVault = true;
   bool _vaultExists = false;
+  bool _biometricAvailable = false;
+  bool _biometricEnabled = false;
   bool _busy = false;
   bool _ready = false;
   int _sessionEpoch = 0;
@@ -49,9 +51,13 @@ class _PyramidAppState extends State<PyramidApp> {
   Future<void> _checkVault() async {
     try {
       final exists = await PyramidVault.hasExistingVault();
+      final biometricAvailable = await PyramidVault.canUseBiometrics();
+      final biometricEnabled = await PyramidVault.biometricUnlockEnabled();
       if (!mounted) return;
       setState(() {
         _vaultExists = exists;
+        _biometricAvailable = biometricAvailable;
+        _biometricEnabled = biometricAvailable && biometricEnabled;
         _checkingVault = false;
       });
       if (PyramidVault.isUnlocked) await _boot();
@@ -74,12 +80,13 @@ class _PyramidAppState extends State<PyramidApp> {
     });
     try {
       if (_vaultExists) {
-        await PyramidVault.unlock(password);
+        await PyramidVault.unlock(password, requireBiometrics: _biometricEnabled);
       } else {
         if (password != _confirmation.text) {
           throw const PyramidVaultException('Les deux phrases secrètes ne correspondent pas.');
         }
         await PyramidVault.create(password);
+        await PyramidVault.setBiometricUnlockEnabled(_biometricEnabled);
         _vaultExists = true;
       }
       _passphrase.clear();
@@ -207,6 +214,37 @@ class _PyramidAppState extends State<PyramidApp> {
                       const SizedBox(height: 10),
                       const Text('Vérification du coffre…', textAlign: TextAlign.center),
                     ] else ...[
+                      if (_biometricAvailable) ...[
+                        SwitchListTile.adaptive(
+                          contentPadding: EdgeInsets.zero,
+                          value: _biometricEnabled,
+                          onChanged: _busy
+                              ? null
+                              : (enabled) async {
+                                  try {
+                                    await PyramidVault.setBiometricUnlockEnabled(enabled);
+                                    if (mounted) {
+                                      setState(() {
+                                        _biometricEnabled = enabled;
+                                        _error = null;
+                                      });
+                                    }
+                                  } catch (error) {
+                                    if (mounted) setState(() => _error = error);
+                                  }
+                                },
+                          title: Text(
+                            Platform.isWindows
+                                ? 'Utiliser Windows Hello'
+                                : 'Exiger la biométrie',
+                          ),
+                          subtitle: const Text(
+                            'Vérification supplémentaire. La phrase secrète reste nécessaire.',
+                            style: TextStyle(fontSize: 12),
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                      ],
                       TextField(
                         controller: _passphrase,
                         obscureText: true,
