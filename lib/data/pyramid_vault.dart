@@ -68,7 +68,19 @@ class PyramidVault {
     return file;
   }
 
-  static Future<bool> hasExistingVault() async => (await _file()).exists();
+  static Future<bool> hasExistingVault() async {
+    final file = await _file();
+    final backup = File(file.path + '.bak');
+    final temporary = File(file.path + '.tmp');
+
+    if (!await file.exists() && await backup.exists()) {
+      await backup.rename(file.path);
+    } else if (await file.exists() && await backup.exists()) {
+      await backup.delete();
+    }
+    if (await temporary.exists()) await temporary.delete();
+    return file.exists();
+  }
 
   static Uint8List _randomBytes(int count) =>
       Uint8List.fromList(List<int>.generate(count, (_) => _random.nextInt(256)));
@@ -218,6 +230,14 @@ class PyramidVault {
   static Future<void> create(String passphrase) async {
     _validatePassphrase(passphrase);
     final file = await _file();
+    final backup = File(file.path + '.bak');
+    final temporary = File(file.path + '.tmp');
+    if (!await file.exists() && await backup.exists()) {
+      await backup.rename(file.path);
+    } else if (await file.exists() && await backup.exists()) {
+      await backup.delete();
+    }
+    if (await temporary.exists()) await temporary.delete();
     if (await file.exists()) {
       throw const PyramidVaultException('Un coffre PyramidVault existe déjà. Déverrouillez-le plutôt que de le remplacer.');
     }
