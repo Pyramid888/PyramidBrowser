@@ -70,15 +70,15 @@ final class WebTab: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMessag
         webView.navigationDelegate = self
         webView.uiDelegate = self
         webView.allowsBackForwardNavigationGestures = true
-        if #available(iOS 16.4, *) { webView.isInspectable = true }
+        if #available(iOS 16.4, *) { webView.isInspectable = false }
         webView.isOpaque = false
         webView.customUserAgent = desktop ? WebTab.desktopUA : nil
-        conf.userContentController.add(WeakScriptHandler(self), name: "pyramid")
+        conf.userContentController.add(WeakScriptHandler(self), contentWorld: .defaultClient, name: "pyramid")
         observe()
     }
 
     deinit {
-        webView.configuration.userContentController.removeScriptMessageHandler(forName: "pyramid")
+        webView.configuration.userContentController.removeScriptMessageHandler(forName: "pyramid", contentWorld: .defaultClient)
     }
 
     private func observe() {
@@ -112,14 +112,30 @@ final class WebTab: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMessag
 
     // ------------------------------------------------------------------ script messages (traqueurs)
     func userContentController(_ c: WKUserContentController, didReceive message: WKScriptMessage) {
-        guard let body = message.body as? [String: Any], (body["t"] as? String) == "hosts",
-              let hosts = body["hosts"] as? [String], let plugin = plugin, plugin.cfg.adblock else { return }
+        let origin = message.frameInfo.securityOrigin
+        guard message.frameInfo.isMainFrame,
+              ["http", "https"].contains(origin.protocol.lowercased()),
+              !origin.host.isEmpty,
+              let body = message.body as? [String: Any],
+              (body["t"] as? String) == "hosts",
+              let hosts = body["hosts"] as? [String],
+              let plugin = plugin,
+              plugin.cfg.adblock else { return }
+
         var count = 0
-        for h in hosts where !reportedHosts.contains(h) {
-            reportedHosts.insert(h)
-            if plugin.isBlockedHost(h) { count += 1 }
+        for rawHost in hosts {
+            let host = rawHost.lowercased()
+            guard !host.isEmpty,
+                  host.count <= 253,
+                  !host.contains("/"),
+                  !host.contains(":"),
+                  !reportedHosts.contains(host) else { continue }
+            reportedHosts.insert(host)
+            if plugin.isBlockedHost(host) { count += 1 }
         }
-        if count > 0 { plugin.emit(["type": "blocked", "tabId": id, "count": count]) }
+        if count > 0 {
+            plugin.emit(["type": "blocked", "tabId": id, "count": count])
+        }
     }
 
     // ------------------------------------------------------------------ navigation
@@ -628,7 +644,14 @@ public class PyramidWebkitPlugin: NSObject, FlutterPlugin, FlutterStreamHandler 
         }
         if cfg.adblock {
             if !cfg.probeScript.isEmpty {
-                uc.addUserScript(WKUserScript(source: cfg.probeScript, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+                uc.addUserScript(
+                    WKUserScript(
+                        source: cfg.probeScript,
+                        injectionTime: .atDocumentStart,
+                        forMainFrameOnly: true,
+                        in: .defaultClient
+                    )
+                )
             }
             if let l = shieldList { uc.add(l) }
         }
