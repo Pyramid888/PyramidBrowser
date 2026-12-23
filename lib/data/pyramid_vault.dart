@@ -246,7 +246,8 @@ class PyramidVault {
     // Elle est migrée dans le coffre ; le second secret est indépendant et
     // reste dans le stockage natif sécurisé.
     final masterKey = await KeyVault.readLegacyOrCreateMasterKey();
-    final deviceSecret = await KeyVault.readOrCreateVaultDeviceSecret();
+    final useBiometrics = await KeyVault.biometricUnlockEnabled();
+    final deviceSecret = await KeyVault.readOrCreateVaultDeviceSecret(useBiometrics: useBiometrics);
     try {
       final document = await _wrapMasterKeyDocument(
         masterKey,
