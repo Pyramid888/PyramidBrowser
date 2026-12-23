@@ -142,14 +142,24 @@ final class WebTab: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMessag
     func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
                  preferences: WKWebpagePreferences, decisionHandler: @escaping (WKNavigationActionPolicy, WKWebpagePreferences) -> Void) {
         preferences.preferredContentMode = desktop ? .desktop : .mobile
-        guard let url = navigationAction.request.url else { decisionHandler(.allow, preferences); return }
+        guard let url = navigationAction.request.url else { decisionHandler(.cancel, preferences); return }
         let scheme = (url.scheme ?? "").lowercased()
         if ["tel", "mailto", "sms", "facetime", "itms-apps", "maps"].contains(scheme) {
+            guard navigationAction.navigationType == .linkActivated,
+                  navigationAction.sourceFrame.isMainFrame else {
+                decisionHandler(.cancel, preferences)
+                return
+            }
             UIApplication.shared.open(url)
             decisionHandler(.cancel, preferences)
             return
         }
         if scheme == "pyramid-http" {
+            guard navigationAction.navigationType == .linkActivated,
+                  navigationAction.sourceFrame.isMainFrame else {
+                decisionHandler(.cancel, preferences)
+                return
+            }
             var c = URLComponents(url: url, resolvingAgainstBaseURL: false)
             c?.scheme = "http"
             if let http = c?.url {
