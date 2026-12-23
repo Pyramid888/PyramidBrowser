@@ -9,6 +9,7 @@ import 'package:encrypt/encrypt.dart' as enc;
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:flutter/services.dart';
+import 'package:local_auth/local_auth.dart';
 
 import 'cipher.dart';
 
@@ -23,12 +24,13 @@ class PyramidVaultException implements Exception {
 /// Coffre maître local. La clé de données reste chiffrée au repos par une clé
 /// dérivée de la phrase secrète de l'utilisateur avec Argon2id.
 class PyramidVault {
-  static const int _formatVersion = 1;
+  static const int _formatVersion = 2;
   static const int _memoryKiB = 64 * 1024;
   static const int _iterations = 3;
   static const int _parallelism = 1;
   static const int _keyLength = 32;
-  static const String _associatedData = 'PyramidBrowser/PyramidVault/root-key/v1';
+  static const String _legacyAssociatedData = 'PyramidBrowser/PyramidVault/root-key/v1';
+  static const String _associatedData = 'PyramidBrowser/PyramidVault/root-key/v2';
 
   static final Random _random = Random.secure();
   static const MethodChannel _platformChannel = MethodChannel('pyramid/engine');
@@ -49,32 +51,9 @@ class PyramidVault {
     }
   }
 
-  /// Effacement logique best-effort des fichiers temporaires pouvant contenir du clair.
-  /// Les SSD, snapshots et systèmes de fichiers journalisés ne garantissent pas
-  /// l'effacement physique des anciens blocs.
+  /// Supprime le nom temporaire. Dart ne peut pas garantir l'effacement physique
+  /// des blocs sur SSD, systèmes journalisés, snapshots ou sauvegardes.
   static Future<void> eraseTemporaryFile(File file) async {
-    if (!await file.exists()) return;
-
-    RandomAccessFile? handle;
-    try {
-      handle = await file.open(mode: FileMode.writeOnly);
-      final length = await handle.length();
-      final zeros = Uint8List(64 * 1024);
-      await handle.setPosition(0);
-      var remaining = length;
-      while (remaining > 0) {
-        final count = remaining < zeros.length ? remaining : zeros.length;
-        await handle.writeFrom(zeros, 0, count);
-        remaining -= count;
-      }
-      await handle.flush();
-      await handle.truncate(0);
-    } finally {
-      if (handle != null) {
-        await handle.close();
-      }
-    }
-
     if (await file.exists()) {
       await file.delete();
     }
@@ -107,6 +86,134 @@ class PyramidVault {
     );
     return Uint8List.fromList(await key.extractBytes());
   }
+ 
+  static Uint8List _combineWrappingKey(
+    Uint8List passphraseKey,
+    Uint8List deviceSecret,
+  ) {
+    final message = <int>[
+      ...utf8.encode('PyramidVault/device-wrap/v2'),
+      0,
+      ...deviceSecret,
+    ];
+    final digest = crypto_hash.Hmac(crypto_hash.sha256, passphraseKey).convert(message);
+    return Uint8List.fromList(digest.bytes);
+  }
+
+  static Future<Map<String, Object>> _wrapMasterKeyDocument(
+    Uint8List masterKey,
+    String passphrase,
+    Uint8List deviceSecret,
+  ) async {
+    final salt = _randomBytes(16);
+    final nonce = _randomBytes(12);
+    final passphraseKey = await _deriveWrappingKey(passphrase, salt);
+    final wrappingKey = _combineWrappingKey(passphraseKey, deviceSecret);
+    passphraseKey.fillRange(0, passphraseKey.length, 0);
+
+    try {
+      final box = await cryptography.AesGcm.with256bits().encrypt(
+        masterKey,
+        secretKey: cryptography.SecretKey(wrappingKey),
+        nonce: nonce,
+        aad: utf8.encode(_associatedData),
+      );
+      return <String, Object>{
+        'format': 'PyramidVault',
+        'version': _formatVersion,
+        'kdf': 'Argon2id',
+        'memoryKiB': _memoryKiB,
+        'iterations': _iterations,
+        'parallelism': _parallelism,
+        'keyWrap': 'Argon2id+OS-keychain-HMAC-SHA256',
+        'salt': base64Encode(salt),
+        'nonce': base64Encode(box.nonce),
+        'ciphertext': base64Encode(box.cipherText),
+        'mac': base64Encode(box.mac.bytes),
+      };
+    } finally {
+      wrappingKey.fillRange(0, wrappingKey.length, 0);
+    }
+  }
+
+  static Future<void> _writeVaultDocument(
+    File file,
+    Map<String, Object> document,
+  ) async {
+    final temporary = File(file.path + '.tmp');
+    final backup = File(file.path + '.bak');
+
+    if (await temporary.exists()) await temporary.delete();
+    await temporary.create(recursive: true);
+    await protectPath(temporary.path);
+    await temporary.writeAsString(jsonEncode(document), flush: true);
+
+    // Vérifie au minimum que le document temporaire est entièrement relisible
+    // avant de remplacer la seule copie valide du coffre.
+    final verify = jsonDecode(await temporary.readAsString());
+    if (verify is! Map<String, dynamic> ||
+        verify['format'] != 'PyramidVault' ||
+        verify['version'] != _formatVersion) {
+      await temporary.delete();
+      throw const PyramidVaultException('Écriture du coffre incomplète.');
+    }
+
+    if (await backup.exists()) await backup.delete();
+    if (await file.exists()) await file.rename(backup.path);
+
+    try {
+      await temporary.rename(file.path);
+      await protectPath(file.path);
+      if (await backup.exists()) await backup.delete();
+    } catch (_) {
+      if (await file.exists()) await file.delete();
+      if (await backup.exists()) await backup.rename(file.path);
+      rethrow;
+    }
+  }
+
+  static Future<bool> canUseBiometrics() async {
+    if (!Platform.isAndroid && !Platform.isIOS && !Platform.isWindows) {
+      return false;
+    }
+    try {
+      final auth = LocalAuthentication();
+      if (Platform.isWindows) return await auth.isDeviceSupported();
+      if (!await auth.canCheckBiometrics) return false;
+      return (await auth.getAvailableBiometrics()).isNotEmpty;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static Future<bool> biometricUnlockEnabled() =>
+      KeyVault.biometricUnlockEnabled();
+
+  static Future<void> setBiometricUnlockEnabled(bool enabled) async {
+    if (enabled && !await canUseBiometrics()) {
+      throw const PyramidVaultException('Aucune authentification biométrique ou Windows Hello disponible.');
+    }
+    await KeyVault.setBiometricUnlockEnabled(enabled);
+  }
+
+  static Future<void> _authenticateForUnlock() async {
+    final auth = LocalAuthentication();
+    try {
+      final authenticated = await auth.authenticate(
+        localizedReason: 'Vérifiez votre identité pour déverrouiller PyramidVault.',
+        options: AuthenticationOptions(
+          biometricOnly: !Platform.isWindows,
+          useErrorDialogs: false,
+        ),
+      );
+      if (!authenticated) {
+        throw const PyramidVaultException('Authentification refusée.');
+      }
+    } catch (error) {
+      if (error is PyramidVaultException) rethrow;
+      throw const PyramidVaultException('Authentification biométrique indisponible ou annulée.');
+    }
+  }
 
   static Future<void> create(String passphrase) async {
     _validatePassphrase(passphrase);
@@ -115,86 +222,79 @@ class PyramidVault {
       throw const PyramidVaultException('Un coffre PyramidVault existe déjà. Déverrouillez-le plutôt que de le remplacer.');
     }
 
-    // Conserve la clé des anciennes versions pour ne pas rendre leurs bases illisibles.
-    final legacyKey = await KeyVault.readLegacyOrCreateMasterKey();
-    final salt = _randomBytes(16);
-    final nonce = _randomBytes(12);
-    final wrappingKey = await _deriveWrappingKey(passphrase, salt);
-    final algorithm = cryptography.AesGcm.with256bits();
-    final box = await algorithm.encrypt(
-      legacyKey,
-      secretKey: cryptography.SecretKey(wrappingKey),
-      nonce: nonce,
-      aad: utf8.encode(_associatedData),
-    );
-    wrappingKey.fillRange(0, wrappingKey.length, 0);
-
-    final document = <String, Object>{
-      'format': 'PyramidVault',
-      'version': _formatVersion,
-      'kdf': 'Argon2id',
-      'memoryKiB': _memoryKiB,
-      'iterations': _iterations,
-      'parallelism': _parallelism,
-      'salt': base64Encode(salt),
-      'nonce': base64Encode(box.nonce),
-      'ciphertext': base64Encode(box.cipherText),
-      'mac': base64Encode(box.mac.bytes),
-    };
-
-    final temporary = File('${file.path}.tmp');
+    // Cette clé existante protège déjà les bases des anciennes versions.
+    // Elle est migrée dans le coffre ; le second secret est indépendant et
+    // reste dans le stockage natif sécurisé.
+    final masterKey = await KeyVault.readLegacyOrCreateMasterKey();
+    final deviceSecret = await KeyVault.readOrCreateVaultDeviceSecret();
     try {
-      await temporary.create(recursive: true);
-      await protectPath(temporary.path);
-      await temporary.writeAsString(jsonEncode(document), flush: true);
-      if (await file.exists()) await file.delete();
-      await temporary.rename(file.path);
+      final document = await _wrapMasterKeyDocument(
+        masterKey,
+        passphrase,
+        deviceSecret,
+      );
+      await _writeVaultDocument(file, document);
 
-      // La copie de migration n'est supprimée qu'après écriture vérifiée du coffre.
+      // La copie historique n'est supprimée qu'après la validation du nouveau
+      // document. Le secret de périphérique reste dans le coffre natif.
       await KeyVault.eraseLegacyMasterKey();
-      _masterKey = Uint8List.fromList(legacyKey);
-      legacyKey.fillRange(0, legacyKey.length, 0);
-    } catch (error) {
-      if (await temporary.exists()) await temporary.delete();
-      if (await file.exists()) await file.delete();
-      legacyKey.fillRange(0, legacyKey.length, 0);
+      _masterKey = Uint8List.fromList(masterKey);
+    } catch (_) {
+      if (await File(file.path + '.tmp').exists()) {
+        await File(file.path + '.tmp').delete();
+      }
       rethrow;
+    } finally {
+      masterKey.fillRange(0, masterKey.length, 0);
+      deviceSecret.fillRange(0, deviceSecret.length, 0);
     }
   }
 
-  static Future<void> unlock(String passphrase) async {
+  static Future<void> unlock(
+    String passphrase, {
+    bool? requireBiometrics,
+  }) async {
     await lock();
     if (passphrase.isEmpty) {
       throw const PyramidVaultException('Saisissez la phrase secrète du coffre.');
     }
+
+    final useBiometrics = requireBiometrics ?? await biometricUnlockEnabled();
+    if (useBiometrics) await _authenticateForUnlock();
+
     final file = await _file();
     final backup = File(file.path + '.bak');
     final temporary = File(file.path + '.tmp');
 
-    // Récupération transactionnelle si l'application s'est arrêtée pendant
-    // le changement de phrase secrète.
+    // Récupération transactionnelle d'une rotation ou migration interrompue.
     if (!await file.exists() && await backup.exists()) {
       await backup.rename(file.path);
     } else if (await file.exists() && await backup.exists()) {
       await backup.delete();
     }
-    if (await temporary.exists()) {
-      await temporary.delete();
-    }
+    if (await temporary.exists()) await temporary.delete();
     if (!await file.exists()) {
       throw const PyramidVaultException('Le coffre PyramidVault n’a pas encore été créé.');
     }
 
+    Uint8List? deviceSecret;
+    Uint8List? passphraseKey;
+    Uint8List? wrappingKey;
+    List<int>? clear;
     try {
       final dynamic decoded = jsonDecode(await file.readAsString());
       if (decoded is! Map<String, dynamic> ||
           decoded['format'] != 'PyramidVault' ||
-          decoded['version'] != _formatVersion ||
           decoded['kdf'] != 'Argon2id' ||
           decoded['memoryKiB'] != _memoryKiB ||
           decoded['iterations'] != _iterations ||
           decoded['parallelism'] != _parallelism) {
         throw const FormatException('Format PyramidVault non pris en charge.');
+      }
+
+      final version = decoded['version'];
+      if (version != 1 && version != _formatVersion) {
+        throw const FormatException('Version PyramidVault non prise en charge.');
       }
 
       final salt = base64Decode(decoded['salt'] as String);
@@ -205,33 +305,59 @@ class PyramidVault {
         throw const FormatException('En-tête PyramidVault invalide.');
       }
 
-      final wrappingKey = await _deriveWrappingKey(passphrase, Uint8List.fromList(salt));
-      late List<int> clear;
-      try {
-        final box = cryptography.SecretBox(
-          ciphertext,
-          nonce: nonce,
-          mac: cryptography.Mac(mac),
-        );
-        clear = await cryptography.AesGcm.with256bits().decrypt(
-          box,
-          secretKey: cryptography.SecretKey(wrappingKey),
-          aad: utf8.encode(_associatedData),
-        );
-      } finally {
-        wrappingKey.fillRange(0, wrappingKey.length, 0);
+      passphraseKey = await _deriveWrappingKey(passphrase, Uint8List.fromList(salt));
+      final associatedData = version == 1 ? _legacyAssociatedData : _associatedData;
+
+      if (version == 2) {
+        deviceSecret = await KeyVault.readVaultDeviceSecret();
+        if (deviceSecret == null) {
+          throw const PyramidVaultException(
+            'Le secret local protégé par le système est absent. Le coffre ne peut pas être déverrouillé sur cette installation.',
+          );
+        }
+        wrappingKey = _combineWrappingKey(passphraseKey, deviceSecret);
+      } else {
+        // Les coffres v1 étaient uniquement enveloppés par Argon2id.
+        // Après déchiffrement, ils sont immédiatement migrés vers v2.
+        wrappingKey = Uint8List.fromList(passphraseKey);
       }
+
+      final box = cryptography.SecretBox(
+        ciphertext,
+        nonce: nonce,
+        mac: cryptography.Mac(mac),
+      );
+      clear = await cryptography.AesGcm.with256bits().decrypt(
+        box,
+        secretKey: cryptography.SecretKey(wrappingKey),
+        aad: utf8.encode(associatedData),
+      );
       if (clear.length != _keyLength) {
-        clear.fillRange(0, clear.length, 0);
         throw const FormatException('Clé du coffre invalide.');
       }
 
+      if (version == 1) {
+        deviceSecret = await KeyVault.readOrCreateVaultDeviceSecret();
+        final migratedDocument = await _wrapMasterKeyDocument(
+          Uint8List.fromList(clear),
+          passphrase,
+          deviceSecret,
+        );
+        await _writeVaultDocument(file, migratedDocument);
+      }
+
       _masterKey = Uint8List.fromList(clear);
-      clear.fillRange(0, clear.length, 0);
     } on PyramidVaultException {
+      await lock();
       rethrow;
     } catch (_) {
-      throw const PyramidVaultException('Phrase secrète incorrecte ou coffre endommagé.');
+      await lock();
+      throw const PyramidVaultException('Phrase secrète incorrecte, stockage système indisponible ou coffre endommagé.');
+    } finally {
+      passphraseKey?.fillRange(0, passphraseKey.length, 0);
+      wrappingKey?.fillRange(0, wrappingKey.length, 0);
+      deviceSecret?.fillRange(0, deviceSecret.length, 0);
+      clear?.fillRange(0, clear.length, 0);
     }
   }
 
@@ -283,56 +409,23 @@ class PyramidVault {
     if (!isUnlocked) await unlock(currentPassphrase);
 
     final file = await _file();
-    final backup = File(file.path + '.bak');
-    final temporary = File(file.path + '.tmp');
     final currentKey = requireMasterKey();
-    Uint8List? wrappingKey;
+    final deviceSecret = await KeyVault.readVaultDeviceSecret();
+    if (deviceSecret == null) {
+      currentKey.fillRange(0, currentKey.length, 0);
+      throw const PyramidVaultException('Le secret système du coffre est absent.');
+    }
 
     try {
-      final salt = _randomBytes(16);
-      final nonce = _randomBytes(12);
-      wrappingKey = await _deriveWrappingKey(newPassphrase, salt);
-      final box = await cryptography.AesGcm.with256bits().encrypt(
+      final document = await _wrapMasterKeyDocument(
         currentKey,
-        secretKey: cryptography.SecretKey(wrappingKey),
-        nonce: nonce,
-        aad: utf8.encode(_associatedData),
+        newPassphrase,
+        deviceSecret,
       );
-
-      final document = <String, Object>{
-        'format': 'PyramidVault',
-        'version': _formatVersion,
-        'kdf': 'Argon2id',
-        'memoryKiB': _memoryKiB,
-        'iterations': _iterations,
-        'parallelism': _parallelism,
-        'salt': base64Encode(salt),
-        'nonce': base64Encode(box.nonce),
-        'ciphertext': base64Encode(box.cipherText),
-        'mac': base64Encode(box.mac.bytes),
-      };
-
-      if (await temporary.exists()) await temporary.delete();
-      await temporary.create(recursive: true);
-      await protectPath(temporary.path);
-      await temporary.writeAsString(jsonEncode(document), flush: true);
-
-      if (await backup.exists()) await backup.delete();
-      if (await file.exists()) await file.rename(backup.path);
-
-      try {
-        await temporary.rename(file.path);
-        await protectPath(file.path);
-        if (await backup.exists()) await backup.delete();
-      } catch (_) {
-        if (!await file.exists() && await backup.exists()) {
-          await backup.rename(file.path);
-        }
-        rethrow;
-      }
+      await _writeVaultDocument(file, document);
     } finally {
-      wrappingKey?.fillRange(0, wrappingKey.length, 0);
       currentKey.fillRange(0, currentKey.length, 0);
+      deviceSecret.fillRange(0, deviceSecret.length, 0);
     }
   }
 
