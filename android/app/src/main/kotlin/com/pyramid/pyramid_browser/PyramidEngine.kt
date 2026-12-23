@@ -42,7 +42,6 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
-import android.os.Build
 import android.util.Rational
 import androidx.core.app.NotificationCompat
 import androidx.core.content.pm.ShortcutInfoCompat
