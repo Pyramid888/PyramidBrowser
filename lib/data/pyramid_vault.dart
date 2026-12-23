@@ -242,7 +242,7 @@ class PyramidVault {
     // Elle est migrée dans le coffre ; le second secret est indépendant et
     // reste dans le stockage natif sécurisé.
     final masterKey = await KeyVault.readLegacyOrCreateMasterKey();
-    final deviceSecret = await KeyVault.readOrCreateVaultDeviceSecret();
+    final deviceSecret = await KeyVault.readOrCreateVaultDeviceSecret(useBiometrics: useBiometrics);
     try {
       final document = await _wrapMasterKeyDocument(
         masterKey,
@@ -280,7 +280,9 @@ class PyramidVault {
     }
 
     final useBiometrics = requireBiometrics ?? await biometricUnlockEnabled();
-    if (useBiometrics) await _authenticateForUnlock();
+    if (useBiometrics && Platform.isWindows) {
+      await _authenticateForUnlock();
+    }
 
     final file = await _file();
     // Récupération transactionnelle d'une rotation ou migration interrompue.
@@ -321,7 +323,7 @@ class PyramidVault {
       final associatedData = version == 1 ? _legacyAssociatedData : _associatedData;
 
       if (version == 2) {
-        deviceSecret = await KeyVault.readVaultDeviceSecret();
+        deviceSecret = await KeyVault.readVaultDeviceSecret(useBiometrics: useBiometrics);
         if (deviceSecret == null) {
           throw const PyramidVaultException(
             'Le secret local protégé par le système est absent. Le coffre ne peut pas être déverrouillé sur cette installation.',
@@ -422,7 +424,8 @@ class PyramidVault {
 
     final file = await _file();
     final currentKey = requireMasterKey();
-    final deviceSecret = await KeyVault.readVaultDeviceSecret();
+    final useBiometrics = await biometricUnlockEnabled();
+    final deviceSecret = await KeyVault.readVaultDeviceSecret(useBiometrics: useBiometrics);
     if (deviceSecret == null) {
       currentKey.fillRange(0, currentKey.length, 0);
       throw const PyramidVaultException('Le secret système du coffre est absent.');
