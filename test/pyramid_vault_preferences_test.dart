@@ -3,7 +3,7 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:pyramid_browser/data/cipher.dart';
-import 'package:pyramid_browser/data/pyramid_vault_preferences.dart';
+import 'package:pyramid_browser/data/strasse_vault_preferences.dart';
 
 void main() {
   setUp(() {
@@ -13,7 +13,7 @@ void main() {
   test('preference keys and values are encrypted at rest', () async {
     final raw = await SharedPreferences.getInstance();
     final cipher = FieldCipher.create(Uint8List.fromList(List<int>.generate(32, (i) => i + 1)));
-    final vault = await PyramidVaultPreferences.open(raw, cipher);
+    final vault = await StrasseVaultPreferences.open(raw, cipher);
 
     const secretUrl = 'https://private.example/account?session=do-not-store-in-clear';
     await vault.setString('pyramid_last_private_url', secretUrl);
@@ -53,7 +53,7 @@ void main() {
     });
     final raw = await SharedPreferences.getInstance();
     final cipher = FieldCipher.create(Uint8List.fromList(List<int>.generate(32, (i) => 255 - i)));
-    final vault = await PyramidVaultPreferences.open(raw, cipher);
+    final vault = await StrasseVaultPreferences.open(raw, cipher);
 
     expect(vault.getString('settings'), '{"homepage":"https://legacy.example"}');
     expect(raw.getString('settings'), isNull);
@@ -65,7 +65,7 @@ void main() {
   test('tampered encrypted preferences are never returned as clear values', () async {
     final raw = await SharedPreferences.getInstance();
     final cipher = FieldCipher.create(Uint8List.fromList(List<int>.generate(32, (i) => i * 3)));
-    final vault = await PyramidVaultPreferences.open(raw, cipher);
+    final vault = await StrasseVaultPreferences.open(raw, cipher);
 
     await vault.setString('settings', 'secret setting');
     final physicalKey = raw.getKeys().single;
