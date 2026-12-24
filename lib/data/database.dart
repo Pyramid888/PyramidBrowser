@@ -8,7 +8,7 @@ import 'package:sqlcipher_flutter_libs/sqlcipher_flutter_libs.dart';
 import 'package:sqlite3/open.dart' as sqlite3_open;
 import 'package:sqlite3/sqlite3.dart' as sqlite3;
 import 'cipher.dart';
-import 'pyramid_vault.dart';
+import 'strasse_vault.dart';
 
 part 'database.g.dart';
 
@@ -137,7 +137,7 @@ class AppDatabase extends _$AppDatabase {
       await close();
       _databaseClosed = true;
     }
-    await PyramidVault.sealFile(
+    await StrasseVault.sealFile(
       clearFile: databaseFile,
       sealedFile: sealedDatabaseFile,
       purpose: 'drift-database-$profileId',
@@ -223,9 +223,9 @@ class AppDatabase extends _$AppDatabase {
     final dir = await getApplicationSupportDirectory();
     await dir.create(recursive: true);
     final file = File(p.join(dir.path, profile == 'default' ? 'pyramid.db' : 'pyramid_$profile.db'));
-    await PyramidVault.protectPath(dir.path);
+    await StrasseVault.protectPath(dir.path);
     final sealedFile = File('${file.path}.pvlt');
-    await PyramidVault.restoreFile(
+    await StrasseVault.restoreFile(
       sealedFile: sealedFile,
       clearFile: file,
       purpose: 'drift-database-$profile',
