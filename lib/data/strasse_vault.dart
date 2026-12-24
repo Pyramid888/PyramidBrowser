@@ -29,8 +29,8 @@ class StrasseVault {
   static const int _iterations = 3;
   static const int _parallelism = 1;
   static const int _keyLength = 32;
-  static const String _legacyAssociatedData = 'PyramidBrowser/StrasseVault/root-key/v1';
-  static const String _associatedData = 'PyramidBrowser/StrasseVault/root-key/v2';
+  static const String _legacyAssociatedData = 'PyramidBrowser/PyramidVault/root-key/v1';
+  static const String _associatedData = 'PyramidBrowser/PyramidVault/root-key/v2';
 
   static final Random _random = Random.secure();
   static const MethodChannel _platformChannel = MethodChannel('pyramid/engine');
