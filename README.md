@@ -1,88 +1,169 @@
 # StrasseBrowser
 
-Navigateur axé sur la vie privée : **Android** (GeckoView), **iOS** (WKWebView), **Windows** (Microsoft Edge WebView2).
-Interface mobile inspirée de Samsung Internet, interface bureau inspirée de Firefox (thème violet). Nom, logo et code originaux.
-Interface en **français, anglais, espagnol, allemand, italien, portugais** (+ traduction automatique des pages).
+**StrasseBrowser** est un navigateur web multiplateforme conçu pour réunir navigation, personnalisation et outils de confidentialité dans une seule application.
 
-## Compiler avec Codemagic (APK / IPA / EXE)
-1. Poussez ce dossier tel quel sur GitHub.
-2. Codemagic → *Add application* → dépôt → **Flutter App** → *Use codemagic.yaml*.
-3. Lancez le workflow : `android-apk`, `ios-ipa-unsigned` (sideloading), `ios-ipa-appstore` (signé, TestFlight), `windows-exe`.
-Chaque workflow lance `flutter create .` (non destructif), `flutter pub get`, puis `dart run build_runner build` (code Drift).
+- **Android** — moteur GeckoView
+- **iOS** — moteur WKWebView
+- **Windows** — moteur Microsoft Edge WebView2
 
-## GitHub Actions (APK / IPA / installateur Windows)
-The `Build StrasseBrowser` workflow runs automatically on pushes to `main` and can also be started manually from the Actions tab. It publishes Android APKs, an unsigned iOS IPA, a Windows x64 setup installer (`.exe`) and a portable Windows ZIP.
+L'interface s'adapte aux appareils mobiles et aux ordinateurs. Le projet est développé par **Pyramid888**.
 
-The Android job patches cached Flutter plugin Gradle files to compile against SDK 36. It signs release APKs with one cached keystore so the fingerprint shown in the Actions summary is exactly the fingerprint used by those APKs.\n\nAfter an Android run, download the artifact `StrasseBrowser-Google-OAuth-SHA1` or copy the SHA-1 shown in the run summary. Create the Android OAuth client in Google Cloud with package name `com.pyramid.browser` and that exact release signing SHA-1. The workflow keeps one signing keystore and uses it for both the fingerprint report and the release APKs. If you later switch to a Play App Signing or your own release keystore, register that certificate's SHA-1 as well.
+## Fonctionnalités
 
-The Android application ID and iOS bundle identifier are both `com.pyramid.browser`. The iOS artifact is unsigned and needs Apple signing assets before installation or App Store distribution. The Windows artifact `StrasseBrowser-Windows-Installer` is a per-user Inno Setup installer that includes the full Flutter runtime and creates Start Menu shortcuts; the portable ZIP is retained as a fallback.
+| Catégorie | Fonctionnalités |
+|---|---|
+| Navigation | Barre d'adresse, suggestions, plusieurs moteurs de recherche et navigation par onglets |
+| Organisation | Groupes d'onglets, onglets épinglés, restauration de session, profils et conteneurs séparés |
+| Personnalisation | Thèmes, couleurs, barre d'outils et menus configurables, raccourcis clavier sur ordinateur |
+| Lecture | Mode Lecteur, lecture à voix haute, traduction de pages et outils vidéo |
+| Productivité | Favoris, historique, téléchargements, collections, notes, impression et export PDF |
+| Confidentialité | Blocage des publicités et traqueurs, navigation HTTPS, protections contre le pistage et mode Secret |
+| Données | Gestionnaire de mots de passe, remplissage assisté et synchronisation chiffrée |
+| Extensions et outils | Extensions Gecko sur Android, scripts et règles sur iOS, outils de développement selon la plateforme |
 
-## Compiler en local
+### Disponibilité par plateforme
+
+| Fonctionnalité | Android | iOS | Windows |
+|---|:---:|:---:|:---:|
+| Navigation et onglets | Oui | Oui | Oui |
+| Groupes d'onglets | Oui | Oui | Oui |
+| Onglets verticaux | — | — | Oui |
+| Profils et conteneurs | Oui | Partiel | Oui |
+| Mode Lecteur et lecture à voix haute | Oui | Oui | Oui |
+| Picture-in-Picture | Oui | Oui | Oui |
+| Traduction de pages | Oui | Oui | Oui |
+| Favoris, historique et téléchargements | Oui | Oui | Oui |
+| Synchronisation chiffrée | Oui | Oui | Oui |
+| Extensions Gecko (.xpi) | Oui | — | — |
+| Scripts et règles personnalisés | — | Oui | — |
+
+La disponibilité de certaines fonctions dépend du système, de sa version et des capacités du moteur web utilisé.
+
+## Télécharger
+
+Les fichiers générés par les workflows sont disponibles dans les artefacts de chaque exécution GitHub Actions ou Codemagic.
+
+| Plateforme | Paquet | Informations |
+|---|---|---|
+| Android | APK | Installation sur un appareil Android compatible |
+| iOS | IPA | L'IPA non signé nécessite une méthode de signature et d'installation compatible |
+| Windows | Installeur EXE | Installation utilisateur avec raccourcis |
+| Windows | ZIP portable | Dossier de l'application à extraire avant lancement |
+
+Pour récupérer un fichier depuis GitHub : ouvrez **Actions**, sélectionnez une exécution terminée, puis téléchargez l'artefact correspondant dans la section **Artifacts**.
+
+## Configuration de Google OAuth
+
+Les identifiants d'application sont conservés pour rester compatibles avec les clients OAuth existants.
+
+| Plateforme | Identifiant |
+|---|---|
+| Android — application ID | `com.pyramid.browser` |
+| iOS — bundle identifier | `com.pyramid.browser` |
+
+### Android
+
+1. Ouvrez votre projet dans [Google Cloud Console](https://console.cloud.google.com/).
+2. Dans **Google Auth Platform** ou **APIs & Services → Credentials**, créez ou modifiez un client OAuth de type **Android**.
+3. Renseignez le nom de package `com.pyramid.browser`.
+4. Ajoutez l'empreinte SHA-1 correspondant à la signature de l'application.
+5. Pour obtenir l'empreinte utilisée par le workflow Android, téléchargez l'artefact `StrasseBrowser-Google-OAuth-SHA1` ou consultez le résumé de l'exécution GitHub Actions.
+
+Si vous changez de clé de signature, ajoutez également la nouvelle empreinte SHA-1 dans Google Cloud.
+
+### iOS
+
+Créez ou modifiez un client OAuth de type **iOS** et utilisez le bundle identifier `com.pyramid.browser`. La signature et les profils de provisionnement Apple restent nécessaires pour distribuer une application iOS signée.
+
+## Compiler le projet
+
+### Prérequis
+
+- Flutter stable et Dart
+- Python 3
+- Android Studio et Android SDK pour Android
+- Xcode et CocoaPods sur macOS pour iOS
+- Visual Studio avec les outils de développement Desktop en C++ pour Windows
+
+### Préparation
+
+Depuis la racine du dépôt :
+
 ```bash
 flutter create --org com.pyramid --project-name pyramid_browser --platforms=android,ios,windows .
+python scripts/set_ios_bundle_identifier.py
 python -m pip install Pillow
 python scripts/generate_platform_icons.py
 flutter pub get
 python scripts/patch_android_plugin_compile_sdk.py
-dart run build_runner build
-flutter run
+dart run build_runner build --delete-conflicting-outputs
 ```
-Si `flutter create` génère des `*.gradle.kts` côté Android, supprimez-les (le projet utilise les `build.gradle` Groovy). L'identifiant Android/iOS est `com.pyramid.browser`.
 
-## Fonctions
-| Domaine | Fonctions | Android | iOS | Windows |
-|---|---|---|---|---|
-| Navigation | Omnibox + suggestions (historique, favoris, moteur), 6 moteurs de recherche | ✔ | ✔ | ✔ |
-| Onglets | ouvrir/fermer/réorganiser (glisser), épingler, couper le son, rouvrir un onglet fermé, restauration de session | ✔ | ✔ | ✔ |
-| | groupes colorés nommés et repliables | ✔ | ✔ | ✔ |
-| | onglets verticaux | — | — | ✔ |
-| | écran partagé (deux pages côte à côte) | ✔ | ✔ | ✔ |
-| | onglets en veille (libère la RAM, minuterie réglable) | ✔ | ✔ | ✔ |
-| | conteneurs multi-comptes par onglet, profils locaux séparés | ✔ | ✔ (conteneurs : iOS 17+) | ✔ |
-| Interface | barre d'adresse + barre d'outils en bas, menu en grille, barre d'outils et menus **personnalisables** (mobile et PC) | ✔ | ✔ | ✔ (PC) |
-| | thèmes de couleur, AMOLED, raccourcis clavier éditables, panneau latéral (favoris, historique, notes, collections) | thèmes | thèmes | ✔ |
-| | zoom, recherche dans la page (compteur), export PDF, impression | ✔ | ✔ | ✔ |
-| | applications web installables (mode application + raccourci) | ✔ | liste interne | ✔ (raccourci `.lnk`) |
-| Lecture | mode Lecteur (Mozilla Readability, police/taille/largeur/fond), lecture à voix haute, masquage manuel d'éléments (mémorisé par site) | ✔ | ✔ | ✔ |
-| | mode sombre forcé intelligent, assistant vidéo (gestes luminosité/volume/avance/vitesse) | ✔ | ✔ | sombre ✔ / gestes tactiles |
-| | Picture-in-Picture | fenêtre flottante | ✔ | ✔ (pages HTML5 compatibles) |
-| | traduction de page (serveur LibreTranslate auto-hébergé, détection de langue, proposition automatique) | ✔ | ✔ | ✔ |
-| | recherche visuelle (texte sélectionné, images → TinEye/Yandex/Bing/Lens) | ✔ | ✔ | ✔ |
-| | collections locales (liens, extraits, images) | ✔ | ✔ | ✔ |
-| Données | favoris (dossiers, import/export HTML), historique groupé par date, téléchargements (pause/reprise/vitesse/ETA) | ✔ | ✔ | ✔ |
-| | mots de passe + adresses + cartes chiffrés (SQLCipher / AES-GCM), remplissage et enregistrement assistés | ✔ | ✔ | ✔ |
-| | synchronisation chiffrée de bout en bout (favoris, mots de passe, notes, onglets) + Drop (liens, notes, fichiers) | ✔ | ✔ | ✔ |
-| Vie privée | bloqueur EasyList/EasyPrivacy, anti-fingerprinting, HTTPS-only, DoH, Broyeur, mode Secret biométrique | DoH ✔ | DoH ✘ | ✔ |
-| | autorisations par site (caméra, micro, position, notifications, pop-ups), politique de cookies | ✔ | caméra/micro | ✔ |
-| Technique | extensions : `.xpi` Gecko (Android), scripts `.js`/règles `.json`/`.zip` (iOS) | ✔ | partiel | ✘ (XPI non pris en charge) |
-| | DevTools : WebView2/Chromium sous Windows (si activés), débogage distant Android, Web Inspector iOS + console intégrée (eruda) | ✔ | ✔ | ✔ |
+Le script `set_ios_bundle_identifier.py` conserve le bundle identifier iOS `com.pyramid.browser` après la génération des fichiers Xcode par Flutter.
 
-## Services auto-hébergés (`tools/`)
-- `sync_server.py` : serveur de synchronisation / Drop (aucune dépendance). Le serveur ne voit que des blobs chiffrés.
-- `docker-compose.yml` : LibreTranslate (traduction locale) + serveur de synchronisation.
-Dans l'application : Paramètres → *Traduction* (URL du serveur) et *Synchronisation chiffrée* (URL, phrase secrète identique sur tous les appareils).
+### Générer les applications
+
+```bash
+# Android
+flutter build apk --release
+
+# Windows
+flutter build windows --release
+
+# iOS — nécessite un environnement macOS et une configuration de signature adaptée
+flutter build ipa --release
+```
+
+Pour créer l'installeur Windows, le projet utilise Inno Setup et le script `installer/windows/StrasseBrowser.iss`.
+
+Les workflows Codemagic fournissent également des configurations dédiées à Android, à l'IPA iOS non signé, à l'IPA iOS signé et à Windows.
 
 ## Architecture
-```
-lib/core        constantes, thèmes, utilitaires
-lib/data        Drift + SQLCipher, dépôts (favoris, historique, mots de passe, collections, notes, permissions…)
-lib/engine      BrowserEngineController ; mobile_native_engine (GeckoView Android / WKWebView iOS) ; windows/webview2_windows_engine (WebView2)
-lib/services    adblock, téléchargements, PageTools (reader, traduction, picker, vidéo…), sync, tts, i18n, profils
-lib/state       Riverpod : réglages, onglets/groupes/veille/split, services par profil
-lib/ui          shared (actions, panneaux, bandeaux), mobile, desktop
-android/…/kotlin   PyramidEngine.kt (GeckoView, extensions, prompts, permissions, PiP, notifications, pont JS)
-android/…/assets   extension « Pyramid Shield » (EasyList + pont d'évaluation JS)
-packages/pyramid_webkit   plugin Swift (WKWebView, règles de blocage, scripts, PDF, permissions)
-assets/js, assets/vendor  scripts embarqués ; Readability (Apache-2.0) et eruda (MIT)
-assets/i18n     traductions (en, es, de, it, pt) ; le français est la langue source
-```
 
-## Limites connues
-- **Ce projet n'a jamais été compilé ni exécuté** (aucun SDK Flutter/Android/Xcode/Visual Studio dans l'environnement de génération).
-  Seule la syntaxe Dart, Kotlin et Swift a été vérifiée par un analyseur. Prévoyez des erreurs de compilation et d'API
-  (GeckoView 149, win32, Swift) à corriger au fil des builds Codemagic.
-- **Windows** : WebView2 est intégré dans la fenêtre Flutter et utilise un profil StrasseBrowser isolé. Les profils persistants sont chiffrés à la fermeture normale ; XPI Gecko non pris en charge. La télémétrie obligatoire du runtime Windows/WebView2 ne peut pas être totalement désactivée. Voir `docs/WEBVIEW2-PRIVACY.md`.
-- **iOS** : pas de DoH (profil système requis), compteur de traqueurs estimé, extensions limitées aux scripts et règles ; navigateur par défaut = entitlement Apple.
-- **Android** : le zoom par onglet utilise le facteur de police global de GeckoView ; la console eruda ne voit pas la console de la page (monde isolé des extensions).
-- **Traduction** : nécessite votre propre serveur LibreTranslate (aucun service tiers n'est imposé).
-- Les chaînes dynamiques (avec valeurs insérées) et les info-bulles restent en français ; ~300 libellés statiques sont traduits.
+| Dossier | Rôle |
+|---|---|
+| `lib/core` | Constantes, thèmes et utilitaires |
+| `lib/data` | Base de données locale, modèles et dépôts |
+| `lib/data/strasse_vault.dart` | Chiffrement et protection des données locales |
+| `lib/engine` | Intégration des moteurs web natifs |
+| `lib/services` | Téléchargements, synchronisation, traduction, lecture et confidentialité |
+| `lib/state` | État applicatif et gestion des services |
+| `lib/ui` | Interfaces mobiles, bureau et composants partagés |
+| `android` | Intégration Android et GeckoView |
+| `packages/pyramid_webkit` | Plugin iOS basé sur WKWebView |
+| `windows` | Intégration Windows et WebView2 |
+| `assets` | Icônes, traductions et ressources embarquées |
+| `tools` | Services complémentaires auto-hébergeables |
+
+## Services complémentaires
+
+Le dossier `tools/` contient notamment :
+
+- `sync_server.py` — serveur de synchronisation et de transfert de données chiffrées.
+- `docker-compose.yml` — configuration des services complémentaires, dont LibreTranslate.
+
+La traduction et la synchronisation peuvent être configurées depuis les paramètres de l'application. La synchronisation nécessite un serveur compatible et une phrase secrète commune aux appareils concernés.
+
+## Confidentialité
+
+StrasseBrowser privilégie le stockage local et propose un coffre chiffré pour protéger les données prises en charge par l'application. La synchronisation est conçue pour transmettre des données chiffrées au serveur, qui n'a pas besoin de connaître leur contenu en clair.
+
+Les moteurs web et les systèmes d'exploitation conservent leurs propres mécanismes, limites et traitements. Certaines fonctions de confidentialité dépendent donc de la plateforme et ne peuvent pas neutraliser tous les traitements du système ou des sites visités.
+
+Consultez les documents du dossier `docs/` pour les informations techniques et les choix de conception.
+
+## Signaler un problème et contribuer
+
+Les rapports de bugs, suggestions et propositions d'amélioration sont les bienvenus.
+
+- [Ouvrir un rapport de bug](https://github.com/Pyramid888/StrasseBrowser/issues/new)
+- [Consulter les problèmes existants](https://github.com/Pyramid888/StrasseBrowser/issues)
+- [Parcourir le code source](https://github.com/Pyramid888/StrasseBrowser)
+
+Pour faciliter le traitement d'un problème, indiquez la plateforme concernée, sa version, les étapes permettant de reproduire le problème et, si possible, les journaux utiles. Évitez de publier des informations personnelles, des jetons ou des clés privées.
+
+## Dépendances et licences
+
+StrasseBrowser s'appuie sur des projets tiers, notamment Flutter, GeckoView, WebKit, WebView2 et plusieurs bibliothèques Dart. Chaque dépendance reste soumise à sa propre licence.
+
+Aucun fichier de licence général n'étant fourni à la racine de ce dépôt, ne présumez pas que le code du projet peut être réutilisé ou redistribué librement.
