@@ -3,8 +3,8 @@ import 'dart:ui' show PlatformDispatcher;
 import 'package:shared_preferences/shared_preferences.dart';
 import '../core/constants.dart';
 import '../data/cipher.dart';
-import '../data/pyramid_vault.dart';
-import '../data/pyramid_vault_preferences.dart';
+import '../data/strasse_vault.dart';
+import '../data/strasse_vault_preferences.dart';
 import '../data/database.dart';
 import '../data/extra_repositories.dart';
 import '../data/models.dart';
@@ -80,7 +80,7 @@ class AppServices {
 
   static Future<AppServices> _build(String profile, BrowserEngineController engine, AdblockEngine adblock, SharedPreferences prefs,
       TtsService tts) async {
-    final key = PyramidVault.requireMasterKey();
+    final key = StrasseVault.requireMasterKey();
     final db = await AppDatabase.open(key, profile: profile);
     final cipher = FieldCipher.create(key);
     key.fillRange(0, key.length, 0);
@@ -97,10 +97,10 @@ class AppServices {
   static Future<void> bootstrap({void Function(String)? status}) async {
     status?.call('Chargement des préférences…');
     final rawPrefs = await SharedPreferences.getInstance();
-    final preferenceKey = PyramidVault.requireMasterKey();
+    final preferenceKey = StrasseVault.requireMasterKey();
     final preferenceCipher = FieldCipher.create(preferenceKey);
     preferenceKey.fillRange(0, preferenceKey.length, 0);
-    final prefs = await PyramidVaultPreferences.open(rawPrefs, preferenceCipher);
+    final prefs = await StrasseVaultPreferences.open(rawPrefs, preferenceCipher);
     final bootstrapCipher = preferenceCipher;
     final profile = ProfileManager(prefs, bootstrapCipher).active;
     final skey = profile == 'default' ? 'settings' : 'settings_$profile';
@@ -243,8 +243,8 @@ class AppServices {
     await services.db.closeAndSeal();
 
     services.cipher.dispose();
-    if (services.prefs is PyramidVaultPreferences) {
-      (services.prefs as PyramidVaultPreferences).dispose();
+    if (services.prefs is StrasseVaultPreferences) {
+      (services.prefs as StrasseVaultPreferences).dispose();
     }
     _instance = null;
     _pendingEngine = null;
