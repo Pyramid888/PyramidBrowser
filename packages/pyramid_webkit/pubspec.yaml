@@ -1,5 +1,5 @@
 name: pyramid_webkit
-description: Moteur WKWebView natif (Swift) de PyramidBrowser.
+description: Moteur WKWebView natif (Swift) de StrasseBrowser.
 version: 1.0.0
 publish_to: none
 
