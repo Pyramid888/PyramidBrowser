@@ -33,7 +33,7 @@
 
     <application
         android:name="${applicationName}"
-        android:label="PyramidBrowser"
+        android:label="StrasseBrowser"
         android:icon="@mipmap/ic_launcher"
         android:allowBackup="false"
         android:hardwareAccelerated="true"
