@@ -8,20 +8,20 @@ import 'cipher.dart';
 /// dans le magasin natif. Les clés des extensions et des plugins ne sont pas
 /// migrées : seules les préférences identifiées comme appartenant à PyramidBrowser
 /// sont reprises au premier lancement du coffre.
-class PyramidVaultPreferences implements SharedPreferences {
+class StrasseVaultPreferences implements SharedPreferences {
   static const String _prefix = 'pyramidvault_pv1_';
   final SharedPreferences _raw;
   final FieldCipher _cipher;
   final Map<String, Object> _cache = {};
   final Map<String, String> _physicalKeys = {};
 
-  PyramidVaultPreferences._(this._raw, this._cipher);
+  StrasseVaultPreferences._(this._raw, this._cipher);
 
-  static Future<PyramidVaultPreferences> open(
+  static Future<StrasseVaultPreferences> open(
     SharedPreferences raw,
     FieldCipher cipher,
   ) async {
-    final store = PyramidVaultPreferences._(raw, cipher);
+    final store = StrasseVaultPreferences._(raw, cipher);
     await store.reload();
     return store;
   }
@@ -51,7 +51,7 @@ class PyramidVaultPreferences implements SharedPreferences {
     final clear = _cipher.decrypt(encrypted);
     final decoded = jsonDecode(clear);
     if (decoded is! Map<String, dynamic>) {
-      throw const FormatException('Préférence PyramidVault invalide.');
+      throw const FormatException('Préférence StrasseVault invalide.');
     }
     final value = decoded['value'];
     switch (decoded['type']) {
@@ -73,7 +73,7 @@ class PyramidVaultPreferences implements SharedPreferences {
         }
         break;
     }
-    throw const FormatException('Type de préférence PyramidVault inconnu.');
+    throw const FormatException('Type de préférence StrasseVault inconnu.');
   }
 
   String? _logicalKey(String physicalKey) {
