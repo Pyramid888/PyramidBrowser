@@ -312,7 +312,7 @@ class SettingsView extends ConsumerWidget {
       FutureBuilder<PackageInfo>(
         future: PackageInfo.fromPlatform(),
         builder: (_, snap) => ListTile(
-          title: const Text('PyramidBrowser'),
+          title: const Text('StrasseBrowser'),
           subtitle: Text('Version ${snap.data?.version ?? '1.0.0'} · moteur ${services.engine.name}'),
         ),
       ),
