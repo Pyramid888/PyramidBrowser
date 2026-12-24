@@ -1,5 +1,5 @@
-; Script generated for PyramidBrowser Windows x64.
-#define AppName "PyramidBrowser"
+; Script generated for StrasseBrowser Windows x64.
+#define AppName "StrasseBrowser"
 #define AppVersion "1.0.2"
 #define AppPublisher "Pyramid888"
 #define AppExeName "pyramid_browser.exe"
@@ -10,7 +10,7 @@ AppName={#AppName}
 AppVersion={#AppVersion}
 AppVerName={#AppName} {#AppVersion}
 AppPublisher={#AppPublisher}
-DefaultDirName={localappdata}\Programs\PyramidBrowser
+DefaultDirName={localappdata}\Programs\StrasseBrowser
 DefaultGroupName={#AppName}
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
@@ -23,7 +23,7 @@ Compression=lzma2
 SolidCompression=yes
 CloseApplications=yes
 RestartApplications=no
-OutputBaseFilename=PyramidBrowser-Setup-1.0.2
+OutputBaseFilename=StrasseBrowser-Setup-1.0.2
 
 [Languages]
 Name: "french"; MessagesFile: "compiler:Languages\French.isl"
