@@ -7,6 +7,7 @@ definitions:
     name: Préparer le projet Flutter
     script: |
       flutter create --org com.pyramid --project-name pyramid_browser --platforms=android,ios,windows .
+      python scripts/set_ios_bundle_identifier.py
       python scripts/configure_ios_keychain_entitlements.py
       rm -rf test
       rm -f android/build.gradle.kts android/settings.gradle.kts android/app/build.gradle.kts
@@ -90,7 +91,7 @@ workflows:
       cocoapods: default
       ios_signing:
         distribution_type: app_store
-        bundle_identifier: com.pyramid.pyramid_browser
+        bundle_identifier: com.pyramid.browser
     scripts:
       - *prepare_unix
       - name: Installer les pods
