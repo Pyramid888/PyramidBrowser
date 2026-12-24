@@ -1,5 +1,5 @@
 # Workflows Codemagic : APK Android, IPA iOS (signé ou non signé), EXE Windows.
-# Le dépôt ne contient que les fichiers modifiés par PyramidBrowser : chaque workflow commence par
+# Le dépôt ne contient que les fichiers modifiés par StrasseBrowser : chaque workflow commence par
 # `flutter create .` (non destructif) pour générer l'échafaudage Flutter standard, puis lance build_runner (Drift).
 
 definitions:
@@ -74,9 +74,9 @@ workflows:
           mkdir -p build/ipa/Payload
           cp -R build/ios/DerivedData/Build/Products/Release-iphoneos/Runner.app build/ipa/Payload/
           cd build/ipa
-          zip -qr PyramidBrowser-unsigned.ipa Payload
+          zip -qr StrasseBrowser-unsigned.ipa Payload
     artifacts:
-      - build/ipa/PyramidBrowser-unsigned.ipa
+      - build/ipa/StrasseBrowser-unsigned.ipa
 
   ios-ipa-appstore:
     name: iOS (IPA signé, App Store / TestFlight)
@@ -131,14 +131,14 @@ workflows:
         script: flutter build windows --release
       - name: Archiver le dossier de l'application
         script: |
-          Compress-Archive -Path build\windows\x64\runner\Release\* -DestinationPath build\windows\PyramidBrowser-windows-x64.zip -Force
+          Compress-Archive -Path build\windows\x64\runner\Release\* -DestinationPath build\windows\StrasseBrowser-windows-x64.zip -Force
       - name: Installer Inno Setup
         script: choco install innosetup --yes --no-progress
       - name: Créer l'installeur Windows
         script: |
           $releaseDir = "build/windows/x64/runner/Release"
           if (!(Test-Path "$releaseDir/pyramid_browser.exe")) {
-            throw "Le binaire Windows PyramidBrowser est absent."
+            throw "Le binaire Windows StrasseBrowser est absent."
           }
           New-Item -ItemType Directory -Force "build/windows/installer" | Out-Null
           $candidates = @(
@@ -150,12 +150,12 @@ workflows:
             $iscc = (Get-ChildItem "$env:ProgramFiles(x86)" -Filter ISCC.exe -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1).FullName
           }
           if (!$iscc) { throw "Le compilateur Inno Setup (ISCC.exe) est introuvable." }
-          & $iscc "/Obuild/windows/installer" "installer/windows/PyramidBrowser.iss"
+          & $iscc "/Obuild/windows/installer" "installer/windows/StrasseBrowser.iss"
           if ($LASTEXITCODE -ne 0) { throw "La création de l'installeur a échoué ($LASTEXITCODE)." }
-          if (!(Test-Path "build/windows/installer/PyramidBrowser-Setup-1.0.2.exe")) {
-            throw "L'installeur PyramidBrowser-Setup-1.0.2.exe n'a pas été créé."
+          if (!(Test-Path "build/windows/installer/StrasseBrowser-Setup-1.0.2.exe")) {
+            throw "L'installeur StrasseBrowser-Setup-1.0.2.exe n'a pas été créé."
           }
     artifacts:
-      - build/windows/installer/PyramidBrowser-Setup-1.0.2.exe
-      - build/windows/PyramidBrowser-windows-x64.zip
+      - build/windows/installer/StrasseBrowser-Setup-1.0.2.exe
+      - build/windows/StrasseBrowser-windows-x64.zip
       - build/windows/x64/runner/Release/**
