@@ -6,7 +6,7 @@ import 'package:archive/archive.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
-import '../data/pyramid_vault.dart';
+import '../data/strasse_vault.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -67,7 +67,7 @@ class MobileNativeEngine implements BrowserEngineController {
 
   Future<void> _restoreIosExtensionFiles() async {
     for (final path in await _iosExtensionStoragePaths()) {
-      await PyramidVault.restoreFile(
+      await StrasseVault.restoreFile(
         sealedFile: File('$path.pvlt'),
         clearFile: File(path),
         purpose: 'ios-extension-file-$path',
@@ -77,7 +77,7 @@ class MobileNativeEngine implements BrowserEngineController {
 
   Future<void> _sealIosExtensionFiles() async {
     for (final path in await _iosExtensionStoragePaths()) {
-      await PyramidVault.sealFile(
+      await StrasseVault.sealFile(
         clearFile: File(path),
         sealedFile: File('$path.pvlt'),
         purpose: 'ios-extension-file-$path',
