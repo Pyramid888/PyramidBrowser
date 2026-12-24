@@ -1,4 +1,4 @@
-# PyramidBrowser
+# StrasseBrowser
 
 Navigateur axé sur la vie privée : **Android** (GeckoView), **iOS** (WKWebView), **Windows** (Microsoft Edge WebView2).
 Interface mobile inspirée de Samsung Internet, interface bureau inspirée de Firefox (thème violet). Nom, logo et code originaux.
@@ -11,11 +11,11 @@ Interface en **français, anglais, espagnol, allemand, italien, portugais** (+ t
 Chaque workflow lance `flutter create .` (non destructif), `flutter pub get`, puis `dart run build_runner build` (code Drift).
 
 ## GitHub Actions (APK / IPA / installateur Windows)
-The `Build PyramidBrowser` workflow runs automatically on pushes to `main` and can also be started manually from the Actions tab. It publishes Android APKs, an unsigned iOS IPA, a Windows x64 setup installer (`.exe`) and a portable Windows ZIP.
+The `Build StrasseBrowser` workflow runs automatically on pushes to `main` and can also be started manually from the Actions tab. It publishes Android APKs, an unsigned iOS IPA, a Windows x64 setup installer (`.exe`) and a portable Windows ZIP.
 
-The Android job patches cached Flutter plugin Gradle files to compile against SDK 36. It signs release APKs with one cached keystore so the fingerprint shown in the Actions summary is exactly the fingerprint used by those APKs.\n\nAfter an Android run, download the artifact `PyramidBrowser-Google-OAuth-SHA1` or copy the SHA-1 shown in the run summary. Create the Android OAuth client in Google Cloud with package name `com.pyramid.browser` and that exact release signing SHA-1. The workflow keeps one signing keystore and uses it for both the fingerprint report and the release APKs. If you later switch to a Play App Signing or your own release keystore, register that certificate's SHA-1 as well.
+The Android job patches cached Flutter plugin Gradle files to compile against SDK 36. It signs release APKs with one cached keystore so the fingerprint shown in the Actions summary is exactly the fingerprint used by those APKs.\n\nAfter an Android run, download the artifact `StrasseBrowser-Google-OAuth-SHA1` or copy the SHA-1 shown in the run summary. Create the Android OAuth client in Google Cloud with package name `com.pyramid.browser` and that exact release signing SHA-1. The workflow keeps one signing keystore and uses it for both the fingerprint report and the release APKs. If you later switch to a Play App Signing or your own release keystore, register that certificate's SHA-1 as well.
 
-The Android application ID and iOS bundle identifier are both `com.pyramid.browser`. The iOS artifact is unsigned and needs Apple signing assets before installation or App Store distribution. The Windows artifact `PyramidBrowser-Windows-Installer` is a per-user Inno Setup installer that includes the full Flutter runtime and creates Start Menu shortcuts; the portable ZIP is retained as a fallback.
+The Android application ID and iOS bundle identifier are both `com.pyramid.browser`. The iOS artifact is unsigned and needs Apple signing assets before installation or App Store distribution. The Windows artifact `StrasseBrowser-Windows-Installer` is a per-user Inno Setup installer that includes the full Flutter runtime and creates Start Menu shortcuts; the portable ZIP is retained as a fallback.
 
 ## Compiler en local
 ```bash
@@ -81,7 +81,7 @@ assets/i18n     traductions (en, es, de, it, pt) ; le français est la langue so
 - **Ce projet n'a jamais été compilé ni exécuté** (aucun SDK Flutter/Android/Xcode/Visual Studio dans l'environnement de génération).
   Seule la syntaxe Dart, Kotlin et Swift a été vérifiée par un analyseur. Prévoyez des erreurs de compilation et d'API
   (GeckoView 149, win32, Swift) à corriger au fil des builds Codemagic.
-- **Windows** : WebView2 est intégré dans la fenêtre Flutter et utilise un profil PyramidBrowser isolé. Les profils persistants sont chiffrés à la fermeture normale ; XPI Gecko non pris en charge. La télémétrie obligatoire du runtime Windows/WebView2 ne peut pas être totalement désactivée. Voir `docs/WEBVIEW2-PRIVACY.md`.
+- **Windows** : WebView2 est intégré dans la fenêtre Flutter et utilise un profil StrasseBrowser isolé. Les profils persistants sont chiffrés à la fermeture normale ; XPI Gecko non pris en charge. La télémétrie obligatoire du runtime Windows/WebView2 ne peut pas être totalement désactivée. Voir `docs/WEBVIEW2-PRIVACY.md`.
 - **iOS** : pas de DoH (profil système requis), compteur de traqueurs estimé, extensions limitées aux scripts et règles ; navigateur par défaut = entitlement Apple.
 - **Android** : le zoom par onglet utilise le facteur de police global de GeckoView ; la console eruda ne voit pas la console de la page (monde isolé des extensions).
 - **Traduction** : nécessite votre propre serveur LibreTranslate (aucun service tiers n'est imposé).
