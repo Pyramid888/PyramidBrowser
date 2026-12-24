@@ -254,8 +254,8 @@ class PyramidEngine(private val activity: MainActivity, messenger: BinaryMesseng
                 origins: Array<String>,
                 dataCollectionPermissions: Array<String>
             ): GeckoResult<WebExtension.PermissionPromptResponse>? {
-                // Fail closed until PyramidBrowser has a per-permission consent screen.
-                notice("Extension refusée : PyramidBrowser exige une validation explicite de ses permissions.")
+                // Fail closed until StrasseBrowser has a per-permission consent screen.
+                notice("Extension refusée : StrasseBrowser exige une validation explicite de ses permissions.")
                 return GeckoResult.fromValue(
                     WebExtension.PermissionPromptResponse(false, false, false)
                 )
@@ -466,7 +466,7 @@ class PyramidEngine(private val activity: MainActivity, messenger: BinaryMesseng
                 .build()
             nm.notify(notifId++, notif)
         } catch (e: SecurityException) {
-            notice("Autorisez les notifications de PyramidBrowser dans les réglages Android.")
+            notice("Autorisez les notifications de StrasseBrowser dans les réglages Android.")
         }
     }
 
