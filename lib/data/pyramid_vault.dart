@@ -13,9 +13,9 @@ import 'package:local_auth/local_auth.dart';
 
 import 'cipher.dart';
 
-class PyramidVaultException implements Exception {
+class StrasseVaultException implements Exception {
   final String message;
-  const PyramidVaultException(this.message);
+  const StrasseVaultException(this.message);
 
   @override
   String toString() => message;
@@ -23,14 +23,14 @@ class PyramidVaultException implements Exception {
 
 /// Coffre maître local. La clé de données reste chiffrée au repos par une clé
 /// dérivée de la phrase secrète de l'utilisateur avec Argon2id.
-class PyramidVault {
+class StrasseVault {
   static const int _formatVersion = 2;
   static const int _memoryKiB = 64 * 1024;
   static const int _iterations = 3;
   static const int _parallelism = 1;
   static const int _keyLength = 32;
-  static const String _legacyAssociatedData = 'PyramidBrowser/PyramidVault/root-key/v1';
-  static const String _associatedData = 'PyramidBrowser/PyramidVault/root-key/v2';
+  static const String _legacyAssociatedData = 'PyramidBrowser/StrasseVault/root-key/v1';
+  static const String _associatedData = 'PyramidBrowser/StrasseVault/root-key/v2';
 
   static final Random _random = Random.secure();
   static const MethodChannel _platformChannel = MethodChannel('pyramid/engine');
@@ -47,7 +47,7 @@ class PyramidVault {
       {'path': path},
     );
     if (protected != true) {
-      throw const PyramidVaultException('La protection des fichiers iOS n’a pas pu être appliquée.');
+      throw const StrasseVaultException('La protection des fichiers iOS n’a pas pu être appliquée.');
     }
   }
 
@@ -170,7 +170,7 @@ class PyramidVault {
         verify['format'] != 'PyramidVault' ||
         verify['version'] != _formatVersion) {
       await temporary.delete();
-      throw const PyramidVaultException('Écriture du coffre incomplète.');
+      throw const StrasseVaultException('Écriture du coffre incomplète.');
     }
 
     if (await backup.exists()) await backup.delete();
@@ -210,7 +210,7 @@ class PyramidVault {
 
   static Future<void> setBiometricUnlockEnabled(bool enabled) async {
     if (enabled && !await canUseBiometrics()) {
-      throw const PyramidVaultException('Aucune authentification biométrique ou Windows Hello disponible.');
+      throw const StrasseVaultException('Aucune authentification biométrique ou Windows Hello disponible.');
     }
     await KeyVault.setBiometricUnlockEnabled(enabled);
   }
@@ -219,18 +219,18 @@ class PyramidVault {
     final auth = LocalAuthentication();
     try {
       final authenticated = await auth.authenticate(
-        localizedReason: 'Vérifiez votre identité pour déverrouiller PyramidVault.',
+        localizedReason: 'Vérifiez votre identité pour déverrouiller StrasseVault.',
         options: AuthenticationOptions(
           biometricOnly: !Platform.isWindows,
           useErrorDialogs: false,
         ),
       );
       if (!authenticated) {
-        throw const PyramidVaultException('Authentification refusée.');
+        throw const StrasseVaultException('Authentification refusée.');
       }
     } catch (error) {
-      if (error is PyramidVaultException) rethrow;
-      throw const PyramidVaultException('Authentification biométrique indisponible ou annulée.');
+      if (error is StrasseVaultException) rethrow;
+      throw const StrasseVaultException('Authentification biométrique indisponible ou annulée.');
     }
   }
 
@@ -239,7 +239,7 @@ class PyramidVault {
     final file = await _file();
     await _recoverVaultFileState(file);
     if (await file.exists()) {
-      throw const PyramidVaultException('Un coffre PyramidVault existe déjà. Déverrouillez-le plutôt que de le remplacer.');
+      throw const StrasseVaultException('Un coffre StrasseVault existe déjà. Déverrouillez-le plutôt que de le remplacer.');
     }
 
     // Cette clé existante protège déjà les bases des anciennes versions.
@@ -281,7 +281,7 @@ class PyramidVault {
   }) async {
     await lock();
     if (passphrase.isEmpty) {
-      throw const PyramidVaultException('Saisissez la phrase secrète du coffre.');
+      throw const StrasseVaultException('Saisissez la phrase secrète du coffre.');
     }
 
     final useBiometrics = requireBiometrics ?? await biometricUnlockEnabled();
@@ -293,7 +293,7 @@ class PyramidVault {
     // Récupération transactionnelle d'une rotation ou migration interrompue.
     await _recoverVaultFileState(file);
     if (!await file.exists()) {
-      throw const PyramidVaultException('Le coffre PyramidVault n’a pas encore été créé.');
+      throw const StrasseVaultException('Le coffre StrasseVault n’a pas encore été créé.');
     }
 
     Uint8List? deviceSecret;
@@ -308,12 +308,12 @@ class PyramidVault {
           decoded['memoryKiB'] != _memoryKiB ||
           decoded['iterations'] != _iterations ||
           decoded['parallelism'] != _parallelism) {
-        throw const FormatException('Format PyramidVault non pris en charge.');
+        throw const FormatException('Format StrasseVault non pris en charge.');
       }
 
       final version = decoded['version'];
       if (version != 1 && version != _formatVersion) {
-        throw const FormatException('Version PyramidVault non prise en charge.');
+        throw const FormatException('Version StrasseVault non prise en charge.');
       }
 
       final salt = base64Decode(decoded['salt'] as String);
@@ -321,7 +321,7 @@ class PyramidVault {
       final ciphertext = base64Decode(decoded['ciphertext'] as String);
       final mac = base64Decode(decoded['mac'] as String);
       if (salt.length != 16 || nonce.length != 12 || mac.length != 16 || ciphertext.length != _keyLength) {
-        throw const FormatException('En-tête PyramidVault invalide.');
+        throw const FormatException('En-tête StrasseVault invalide.');
       }
 
       passphraseKey = await _deriveWrappingKey(passphrase, Uint8List.fromList(salt));
@@ -330,7 +330,7 @@ class PyramidVault {
       if (version == 2) {
         deviceSecret = await KeyVault.readVaultDeviceSecret(useBiometrics: useBiometrics);
         if (deviceSecret == null) {
-          throw const PyramidVaultException(
+          throw const StrasseVaultException(
             'Le secret local protégé par le système est absent. Le coffre ne peut pas être déverrouillé sur cette installation.',
           );
         }
@@ -366,12 +366,12 @@ class PyramidVault {
       }
 
       _masterKey = Uint8List.fromList(clear);
-    } on PyramidVaultException {
+    } on StrasseVaultException {
       await lock();
       rethrow;
     } catch (_) {
       await lock();
-      throw const PyramidVaultException('Phrase secrète incorrecte, stockage système indisponible ou coffre endommagé.');
+      throw const StrasseVaultException('Phrase secrète incorrecte, stockage système indisponible ou coffre endommagé.');
     } finally {
       passphraseKey?.fillRange(0, passphraseKey.length, 0);
       wrappingKey?.fillRange(0, wrappingKey.length, 0);
@@ -383,7 +383,7 @@ class PyramidVault {
   static Uint8List requireMasterKey() {
     final key = _masterKey;
     if (key == null) {
-      throw const PyramidVaultException('PyramidVault est verrouillé. Déverrouillez le coffre pour continuer.');
+      throw const StrasseVaultException('StrasseVault est verrouillé. Déverrouillez le coffre pour continuer.');
     }
     return Uint8List.fromList(key);
   }
@@ -412,14 +412,14 @@ class PyramidVault {
           .convert(utf8.encode('PyramidVault/secret/v1/$purpose'));
       master.fillRange(0, master.length, 0);
       final raw = base64Decode(stored.substring(5));
-      if (raw.length < 28) throw const FormatException('Secret PyramidVault tronqué.');
+      if (raw.length < 28) throw const FormatException('Secret StrasseVault tronqué.');
       final key = enc.Key(Uint8List.fromList(digest.bytes));
       final nonce = enc.IV(Uint8List.fromList(raw.sublist(0, 12)));
       final encrypted = enc.Encrypted(Uint8List.fromList(raw.sublist(12)));
       return enc.Encrypter(enc.AES(key, mode: enc.AESMode.gcm))
           .decrypt(encrypted, iv: nonce);
     } catch (_) {
-      throw const PyramidVaultException('Secret illisible ou données corrompues dans PyramidVault.');
+      throw const StrasseVaultException('Secret illisible ou données corrompues dans StrasseVault.');
     }
   }
 
@@ -433,7 +433,7 @@ class PyramidVault {
     final deviceSecret = await KeyVault.readVaultDeviceSecret(useBiometrics: useBiometrics);
     if (deviceSecret == null) {
       currentKey.fillRange(0, currentKey.length, 0);
-      throw const PyramidVaultException('Le secret système du coffre est absent.');
+      throw const StrasseVaultException('Le secret système du coffre est absent.');
     }
 
     try {
@@ -482,7 +482,7 @@ class PyramidVault {
     final result = <int>[];
     while (result.length < length) {
       final part = await file.read(length - result.length);
-      if (part.isEmpty) throw const FormatException('Fichier PyramidVault tronqué.');
+      if (part.isEmpty) throw const FormatException('Fichier StrasseVault tronqué.');
       result.addAll(part);
     }
     return result;
@@ -505,7 +505,7 @@ class PyramidVault {
     );
   }
 
-  /// Déchiffre un fichier scellé uniquement après déverrouillage de PyramidVault.
+  /// Déchiffre un fichier scellé uniquement après déverrouillage de StrasseVault.
   /// Chaque bloc AES-GCM possède un nonce aléatoire et un compteur authentifié.
   static Future<void> restoreFile({
     required File sealedFile,
@@ -543,7 +543,7 @@ class PyramidVault {
       await protectPath(temporary.path);
       final magic = await _readExact(input, 7);
       if (ascii.decode(magic) != 'PVFILE1') {
-        throw const FormatException('Format de fichier PyramidVault invalide.');
+        throw const FormatException('Format de fichier StrasseVault invalide.');
       }
       final salt = await _readExact(input, 16);
       final encrypter = await _fileEncrypter(rootKey, salt, purpose);
@@ -556,7 +556,7 @@ class PyramidVault {
         final iv = await _readExact(input, 12);
         final encryptedLength = length == 0xffffffff ? 12 + 16 : 8 + length + 16;
         if (encryptedLength < 28 || encryptedLength > 8 + 1024 * 1024 + 16) {
-          throw const FormatException('Taille de bloc PyramidVault invalide.');
+          throw const FormatException('Taille de bloc StrasseVault invalide.');
         }
         final encryptedBytes = await _readExact(input, encryptedLength);
         final clear = encrypter.decryptBytes(
@@ -565,19 +565,19 @@ class PyramidVault {
         );
         if (clear.length < 8 || _readU64(clear.sublist(0, 8)) != expectedIndex) {
           clear.fillRange(0, clear.length, 0);
-          throw const FormatException('Ordre ou intégrité des blocs PyramidVault invalide.');
+          throw const FormatException('Ordre ou intégrité des blocs StrasseVault invalide.');
         }
 
         if (length == 0xffffffff) {
           if (clear.length != 12 || ascii.decode(clear.sublist(8)) != 'END1') {
             clear.fillRange(0, clear.length, 0);
-            throw const FormatException('Fin du fichier PyramidVault invalide.');
+            throw const FormatException('Fin du fichier StrasseVault invalide.');
           }
           finished = true;
         } else {
           if (clear.length != length + 8) {
             clear.fillRange(0, clear.length, 0);
-            throw const FormatException('Longueur de bloc PyramidVault invalide.');
+            throw const FormatException('Longueur de bloc StrasseVault invalide.');
           }
           await output.writeFrom(clear, 8);
           expectedIndex++;
@@ -586,7 +586,7 @@ class PyramidVault {
       }
 
       if ((await input.read(1)).isNotEmpty) {
-        throw const FormatException('Données inattendues après le fichier PyramidVault.');
+        throw const FormatException('Données inattendues après le fichier StrasseVault.');
       }
       await output.flush();
       await output.close();
@@ -684,10 +684,10 @@ class PyramidVault {
 
   static void _validatePassphrase(String passphrase) {
     if (passphrase.trim().length < 12) {
-      throw const PyramidVaultException('La phrase secrète doit contenir au moins 12 caractères.');
+      throw const StrasseVaultException('La phrase secrète doit contenir au moins 12 caractères.');
     }
     if (passphrase.length > 1024) {
-      throw const PyramidVaultException('La phrase secrète est trop longue.');
+      throw const StrasseVaultException('La phrase secrète est trop longue.');
     }
   }
 }
