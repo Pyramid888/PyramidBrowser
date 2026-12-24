@@ -11,7 +11,7 @@ import 'services/i18n.dart';
 import 'state/browser_notifier.dart';
 import 'state/providers.dart';
 import 'state/services.dart';
-import 'data/pyramid_vault.dart';
+import 'data/strasse_vault.dart';
 import 'ui/desktop/desktop_shell.dart';
 import 'ui/mobile/mobile_shell.dart';
 import 'ui/shared/common.dart';
@@ -50,9 +50,9 @@ class _PyramidAppState extends State<PyramidApp> {
 
   Future<void> _checkVault() async {
     try {
-      final exists = await PyramidVault.hasExistingVault();
-      final biometricAvailable = await PyramidVault.canUseBiometrics();
-      final biometricEnabled = await PyramidVault.biometricUnlockEnabled();
+      final exists = await StrasseVault.hasExistingVault();
+      final biometricAvailable = await StrasseVault.canUseBiometrics();
+      final biometricEnabled = await StrasseVault.biometricUnlockEnabled();
       if (!mounted) return;
       setState(() {
         _vaultExists = exists;
@@ -60,7 +60,7 @@ class _PyramidAppState extends State<PyramidApp> {
         _biometricEnabled = biometricAvailable && biometricEnabled;
         _checkingVault = false;
       });
-      if (PyramidVault.isUnlocked) await _boot();
+      if (StrasseVault.isUnlocked) await _boot();
     } catch (error) {
       if (mounted) {
         setState(() {
@@ -80,20 +80,20 @@ class _PyramidAppState extends State<PyramidApp> {
     });
     try {
       if (_vaultExists) {
-        await PyramidVault.unlock(password, requireBiometrics: _biometricEnabled);
+        await StrasseVault.unlock(password, requireBiometrics: _biometricEnabled);
       } else {
         if (password != _confirmation.text) {
-          throw const PyramidVaultException('Les deux phrases secrètes ne correspondent pas.');
+          throw const StrasseVaultException('Les deux phrases secrètes ne correspondent pas.');
         }
-        await PyramidVault.create(password);
-        await PyramidVault.setBiometricUnlockEnabled(_biometricEnabled);
+        await StrasseVault.create(password);
+        await StrasseVault.setBiometricUnlockEnabled(_biometricEnabled);
         _vaultExists = true;
       }
       _passphrase.clear();
       _confirmation.clear();
       await _boot();
     } catch (error) {
-      await PyramidVault.lock();
+      await StrasseVault.lock();
       if (mounted) setState(() => _error = error);
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -113,7 +113,7 @@ class _PyramidAppState extends State<PyramidApp> {
       try {
         await AppServices.shutdown();
       } catch (_) {}
-      await PyramidVault.lock();
+      await StrasseVault.lock();
       if (mounted) {
         setState(() {
           _ready = false;
@@ -183,13 +183,13 @@ class _PyramidAppState extends State<PyramidApp> {
                     const Center(child: PyramidLogo(size: 84)),
                     const SizedBox(height: 18),
                     const Text(
-                      'PyramidBrowser',
+                      'StrasseBrowser',
                       textAlign: TextAlign.center,
                       style: TextStyle(fontSize: 26, fontWeight: FontWeight.w700),
                     ),
                     const SizedBox(height: 8),
                     const Text(
-                      'PyramidVault',
+                      'StrasseVault',
                       textAlign: TextAlign.center,
                       style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
                     ),
@@ -197,7 +197,7 @@ class _PyramidAppState extends State<PyramidApp> {
                     Text(
                       _vaultExists
                           ? 'Déverrouillez votre coffre pour accéder aux profils, favoris, mots de passe et sessions.'
-                          : 'Créez une phrase secrète pour protéger les données locales de PyramidBrowser.',
+                          : 'Créez une phrase secrète pour protéger les données locales de StrasseBrowser.',
                       textAlign: TextAlign.center,
                     ),
                     if (Platform.isWindows) ...[
@@ -222,7 +222,7 @@ class _PyramidAppState extends State<PyramidApp> {
                               ? null
                               : (enabled) async {
                                   try {
-                                    await PyramidVault.setBiometricUnlockEnabled(enabled);
+                                    await StrasseVault.setBiometricUnlockEnabled(enabled);
                                     if (mounted) {
                                       setState(() {
                                         _biometricEnabled = enabled;
@@ -404,14 +404,14 @@ class _ReadyAppState extends ConsumerState<_ReadyApp> with WidgetsBindingObserve
     try {
       await ref.read(browserProvider.notifier).prepareForVaultLock();
       await AppServices.shutdown();
-      await PyramidVault.lock();
+      await StrasseVault.lock();
       await windowManager.setPreventClose(false);
       await windowManager.destroy();
     } catch (error) {
       _closing = false;
       if (mounted) setState(() { _sensitiveUiHidden = true; _lockFailed = true; });
       messengerKey.currentState?.showSnackBar(
-        SnackBar(content: Text('Impossible de verrouiller PyramidVault : $error')),
+        SnackBar(content: Text('Impossible de verrouiller StrasseVault : $error')),
       );
     }
   }
@@ -423,14 +423,14 @@ class _ReadyAppState extends ConsumerState<_ReadyApp> with WidgetsBindingObserve
     try {
       await ref.read(browserProvider.notifier).prepareForVaultLock();
       await AppServices.shutdown();
-      await PyramidVault.lock();
+      await StrasseVault.lock();
       _lockFailed = false;
       if (mounted) widget.onVaultLocked();
     } catch (error) {
       _lockFailed = true;
       if (mounted) {
         ref.read(toastProvider.notifier).state =
-            'PyramidVault n’a pas pu se verrouiller correctement : $error';
+            'StrasseVault n’a pas pu se verrouiller correctement : $error';
       }
     } finally {
       _locking = false;
@@ -523,7 +523,7 @@ class _ReadyAppState extends ConsumerState<_ReadyApp> with WidgetsBindingObserve
     dark = withAccent(dark, Brightness.dark, preset, amoled: amoled);
     return MaterialApp(
       key: ValueKey('app-${I18n.code}'),
-      title: 'PyramidBrowser',
+      title: 'StrasseBrowser',
       debugShowCheckedModeBanner: false,
       scaffoldMessengerKey: messengerKey,
       themeMode: mode,
@@ -607,7 +607,7 @@ class _ReadyAppState extends ConsumerState<_ReadyApp> with WidgetsBindingObserve
                             ),
                             const SizedBox(height: 14),
                             Text(
-                              tr('Fermez puis relancez PyramidBrowser après avoir vérifié son installation.'),
+                              tr('Fermez puis relancez StrasseBrowser après avoir vérifié son installation.'),
                               textAlign: TextAlign.center,
                             ),
                           ],
@@ -632,8 +632,8 @@ class _ReadyAppState extends ConsumerState<_ReadyApp> with WidgetsBindingObserve
                         const SizedBox(height: 12),
                         Text(
                           _lockFailed
-                              ? 'PyramidVault n’a pas pu verrouiller toutes les données. Fermez l’application et relancez-la avant de reprendre.'
-                              : 'PyramidVault verrouille vos données…',
+                              ? 'StrasseVault n’a pas pu verrouiller toutes les données. Fermez l’application et relancez-la avant de reprendre.'
+                              : 'StrasseVault verrouille vos données…',
                           textAlign: TextAlign.center,
                         ),
                       ],
