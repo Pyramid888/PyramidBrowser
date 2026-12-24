@@ -9,7 +9,7 @@ import 'package:crypto/crypto.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
-import '../../data/pyramid_vault.dart';
+import '../../data/strasse_vault.dart';
 import '../../data/models.dart';
 import '../../services/scripts.dart';
 import '../browser_engine_controller.dart';
@@ -99,7 +99,7 @@ class WebView2WindowsEngine implements BrowserEngineController {
     final version = await WebViewEnvironment.getAvailableVersion();
     if (version == null) {
       throw StateError(
-        'Le runtime Microsoft Edge WebView2 est absent. Installez le runtime Evergreen WebView2 puis relancez PyramidBrowser.',
+        'Le runtime Microsoft Edge WebView2 est absent. Installez le runtime Evergreen WebView2 puis relancez StrasseBrowser.',
       );
     }
     _runtimeVersion = version;
@@ -108,7 +108,7 @@ class WebView2WindowsEngine implements BrowserEngineController {
     _profileVault = WebView2ProfileVault(
       profileDirectory: Directory(p.join(support.path, 'webview2-profile')),
       vaultFile: File(p.join(support.path, 'webview2-profile.pvlt')),
-      masterKey: PyramidVault.requireMasterKey(),
+      masterKey: StrasseVault.requireMasterKey(),
     );
     await _profileVault!.restore();
 
@@ -119,7 +119,7 @@ class WebView2WindowsEngine implements BrowserEngineController {
     _environment = await _createEnvironment(_profileVault!.profileDirectory.path);
     _defaultUserAgent = await InAppWebViewController.getDefaultUserAgent();
     _initialized = true;
-    _events.add(EngineNotice('WebView2 $version prêt · profil PyramidBrowser isolé.'));
+    _events.add(EngineNotice('WebView2 $version prêt · profil StrasseBrowser isolé.'));
   }
 
   Future<WebViewEnvironment> _createEnvironment(String userDataFolder) async {
@@ -153,7 +153,7 @@ class WebView2WindowsEngine implements BrowserEngineController {
     final vault = WebView2ProfileVault(
       profileDirectory: profileDirectory,
       vaultFile: File(p.join(root.path, '$directoryName.pvlt')),
-      masterKey: PyramidVault.requireMasterKey(),
+      masterKey: StrasseVault.requireMasterKey(),
     );
     await vault.restore();
 
