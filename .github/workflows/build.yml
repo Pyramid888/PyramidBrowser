@@ -84,7 +84,9 @@ jobs:
 
 
       - name: Generate missing Flutter platform scaffolding
-        run: flutter create --org com.pyramid --project-name pyramid_browser --platforms=android,ios,windows .
+        run: |
+          flutter create --org com.pyramid --project-name pyramid_browser --platforms=android,ios,windows .
+          python scripts/set_ios_bundle_identifier.py
 
       - name: Set up Python for application icons
         uses: actions/setup-python@v5
@@ -203,7 +205,9 @@ jobs:
           nuget help | Select-Object -First 2
 
       - name: Generate missing Flutter platform scaffolding
-        run: flutter create --org com.pyramid --project-name pyramid_browser --platforms=android,ios,windows .
+        run: |
+          flutter create --org com.pyramid --project-name pyramid_browser --platforms=android,ios,windows .
+          python scripts/set_ios_bundle_identifier.py
 
       - name: Set up Python for application icons
         uses: actions/setup-python@v5
@@ -296,7 +300,9 @@ jobs:
           cache: true
 
       - name: Generate missing Flutter iOS scaffolding
-        run: flutter create --org com.pyramid --project-name pyramid_browser --platforms=ios .
+        run: |
+          flutter create --org com.pyramid --project-name pyramid_browser --platforms=ios .
+          python scripts/set_ios_bundle_identifier.py
 
       - name: Set up Python for application icons
         uses: actions/setup-python@v5
