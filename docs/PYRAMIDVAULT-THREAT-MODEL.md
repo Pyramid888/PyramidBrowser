@@ -1,10 +1,10 @@
-# PyramidVault — modèle de menace et défense en profondeur
+# StrasseVault — modèle de menace et défense en profondeur
 
 **État du document :** conception défensive et limites connues du code. Ce document n'est ni une certification ni un audit d'intrusion indépendant.
 
 ## 1. Objectif et périmètre
 
-PyramidVault protège les données locales de PyramidBrowser au repos, après verrouillage et pendant les transitions entre profils. Il ajoute une enveloppe cryptographique autour des clés, une base SQLCipher, le chiffrement des préférences et le scellement de certains fichiers.
+StrasseVault protège les données locales de StrasseBrowser au repos, après verrouillage et pendant les transitions entre profils. Il ajoute une enveloppe cryptographique autour des clés, une base SQLCipher, le chiffrement des préférences et le scellement de certains fichiers.
 
 Il ne peut pas rendre un processus compromis incapable de lire les données qu'il utilise. Pendant une session, le moteur doit recevoir les URL, le contenu des pages et les cookies en clair. Le système d'exploitation doit donc rester la frontière de sécurité contre une compromission du renderer.
 
@@ -16,7 +16,7 @@ Le format v2 utilise :
 - un secret aléatoire indépendant stocké dans le stockage natif sécurisé ;
 - une combinaison HMAC-SHA-256 séparée par domaine, puis AES-256-GCM avec données associées versionnées pour envelopper la clé de données.
 
-La base est protégée par SQLCipher pendant son utilisation et son fichier est scellé par PyramidVault lors du verrouillage propre. Les préférences applicatives passent par PyramidVaultPreferences, qui chiffre les clés logiques et les valeurs. Les fichiers téléchargés contrôlés par l'application sont déplacés dans un répertoire privé et scellés au verrouillage.
+La base est protégée par SQLCipher pendant son utilisation et son fichier est scellé par StrasseVault lors du verrouillage propre. Les préférences applicatives passent par StrasseVaultPreferences, qui chiffre les clés logiques et les valeurs. Les fichiers téléchargés contrôlés par l'application sont déplacés dans un répertoire privé et scellés au verrouillage.
 
 ### Protection des secrets par plateforme
 
@@ -35,12 +35,12 @@ La phrase secrète reste nécessaire en plus de l'authentification locale. La bi
 | Surface | Protection actuelle | Limite restante |
 |---|---|---|
 | Historique, favoris, mots de passe, notes, collections, permissions et statistiques | Tables SQLCipher et chiffrement de champs | Les pages et données consultées sont présentes en mémoire pendant l'utilisation. |
-| Paramètres et état de session/onglets | PyramidVaultPreferences : noms de clés et valeurs chiffrés | Les préférences propres à certains plugins tiers, au runtime natif ou au système ne sont pas toutes sous cet adaptateur. |
+| Paramètres et état de session/onglets | StrasseVaultPreferences : noms de clés et valeurs chiffrés | Les préférences propres à certains plugins tiers, au runtime natif ou au système ne sont pas toutes sous cet adaptateur. |
 | Téléchargements et fichiers partiels | Répertoire privé, chiffrement au verrouillage, récupération des fichiers temporaires | Le fichier téléchargé est nécessairement en clair pendant sa création et son ouverture. |
 | Cache et données de sites Android | GeckoView utilise des sessions privées ; le stockage de sites n'est pas conservé comme un profil de navigation persistant | Le moteur traite les réponses réseau en mémoire ; cela ne signifie pas que chaque buffer interne du processus est effacé physiquement. |
 | Cache et données de sites iOS | WKWebsiteDataStore non persistant pour les vues de navigation | Données éphémères pendant la session ; les diagnostics et caches du système restent sous iOS. |
 | Profil Windows WebView2 | Profil séparé, dossier utilisateur exclusif, extensions du runtime désactivées, archive chiffrée à l'arrêt propre | WebView2 exige un dossier en clair pendant son fonctionnement. Un arrêt brutal peut laisser ce profil en clair jusqu'au prochain démarrage et à sa récupération. |
-| Fichiers d'extensions WebKit iOS | Scellement PyramidVault des scripts/règles enregistrés par le plugin local | Les scripts actifs sont chargés en mémoire. Les extensions Gecko Android restent dans le sandbox de l'application et le chiffrement du stockage Android, pas dans le format de fichiers PyramidVault. |
+| Fichiers d'extensions WebKit iOS | Scellement StrasseVault des scripts/règles enregistrés par le plugin local | Les scripts actifs sont chargés en mémoire. Les extensions Gecko Android restent dans le sandbox de l'application et le chiffrement du stockage Android, pas dans le format de fichiers StrasseVault. |
 | Clés OAuth et secrets de synchronisation gérés par l'application | Stockage sécurisé natif ; certains secrets enveloppés une seconde fois | Les SDK d'identité peuvent avoir leurs propres caches et journaux natifs. |
 
 Le terme « toutes les données » ne peut donc pas être garanti pour chaque octet temporaire créé par Flutter, les moteurs, les pilotes, le système, le fichier d'échange, les dumps, les snapshots, les sauvegardes ou les plugins tiers. Le code chiffre les surfaces applicatives contrôlées et documente les surfaces qui restent gérées par l'OS ou le moteur.
@@ -69,7 +69,7 @@ Mesures dans le code :
 - navigation locale file:/content: et schémas JavaScript refusés ;
 - fichiers applicatifs protégés avec FileProtectionType.complete.
 
-Limite : le processus de contenu, l'IPC WebKit, les politiques ATS et le sandbox sont des fonctions d'iOS. PyramidBrowser ne peut pas désactiver les diagnostics système ni garantir que le système n'enregistre aucun événement.
+Limite : le processus de contenu, l'IPC WebKit, les politiques ATS et le sandbox sont des fonctions d'iOS. StrasseBrowser ne peut pas désactiver les diagnostics système ni garantir que le système n'enregistre aucun événement.
 
 ### Windows — WebView2
 
@@ -91,7 +91,7 @@ Limites : WebView2 collecte des diagnostics requis pour performance et fiabilit�
 Un pont accessible depuis le monde de la page peut être invoqué par un script injecté ou une faille XSS. Le pont WKWebKit a été déplacé dans un monde de contenu séparé et ses messages sont filtrés. Les ponts natifs Android doivent rester limités à des fonctions non privilégiées et valider chaque origine et argument.
 
 ### 2. Navigation file://, content:// et schémas actifs
-Une page locale avec JavaScript peut exposer des fichiers privés si les réglages de WebView donnent accès au système de fichiers. Les navigateurs doivent bloquer ces schémas dans la navigation distante et ne pas activer les accès universels aux fichiers. PyramidBrowser les refuse désormais dans les navigateurs natifs.
+Une page locale avec JavaScript peut exposer des fichiers privés si les réglages de WebView donnent accès au système de fichiers. Les navigateurs doivent bloquer ces schémas dans la navigation distante et ne pas activer les accès universels aux fichiers. StrasseBrowser les refuse désormais dans les navigateurs natifs.
 
 ### 3. Permissions d'extensions automatiques
 Une extension peut demander un accès à tous les sites, aux onglets, aux données privées ou à des données techniques. L'ancienne configuration Gecko acceptait automatiquement ces permissions ; les demandes d'extensions sont maintenant refusées par défaut. Cela restreint temporairement l'installation d'extensions tierces jusqu'à l'ajout d'un écran de consentement détaillé.
@@ -100,11 +100,11 @@ Une extension peut demander un accès à tous les sites, aux onglets, aux donné
 Une base SQLite standard, un fichier de téléchargement, un profil WebView2, un fichier temporaire, un cache disque ou un export peut révéler l'historique et les sessions. SQLCipher, le scellement AES-GCM, les répertoires privés, la récupération après crash et le nettoyage des fichiers orphelins réduisent ce risque. WebView2 doit toutefois conserver son profil actif en clair.
 
 ### 5. Compromission du renderer et fuite mémoire
-Une vulnérabilité du moteur peut permettre d'exécuter du code dans le processus de rendu ou, plus gravement, d'atteindre le processus navigateur. Une fois PyramidVault déverrouillé, la clé et les données lues sont accessibles au processus autorisé. Dart ne peut pas empêcher un processus compromis, un administrateur ou le noyau de lire sa mémoire. Les buffers contrôlés sont effacés au mieux, mais le garbage collector, les copies natives, les pages mémoire et les dumps empêchent une garantie d'effacement total.
+Une vulnérabilité du moteur peut permettre d'exécuter du code dans le processus de rendu ou, plus gravement, d'atteindre le processus navigateur. Une fois StrasseVault déverrouillé, la clé et les données lues sont accessibles au processus autorisé. Dart ne peut pas empêcher un processus compromis, un administrateur ou le noyau de lire sa mémoire. Les buffers contrôlés sont effacés au mieux, mais le garbage collector, les copies natives, les pages mémoire et les dumps empêchent une garantie d'effacement total.
 
 ## 6. Télémétrie et rapports
 
-| Fournisseur | Mesures applicatives | Ce qui reste hors du contrôle de PyramidBrowser |
+| Fournisseur | Mesures applicatives | Ce qui reste hors du contrôle de StrasseBrowser |
 |---|---|---|
 | Mozilla | Préférences Gecko de collecte facultative et demandes Crash Pull désactivées ; aucun appel applicatif au service Socorro | Les comportements internes du runtime et ceux d'Android ne peuvent pas être neutralisés par un filtre Dart. |
 | Microsoft | SmartScreen facultatif désactivé ; rapports de crash WebView2 désactivés via son API dédiée | WebView2 annonce collecter des diagnostics requis de performance/fiabilité, indépendamment du réglage Windows de diagnostic facultatif. |
