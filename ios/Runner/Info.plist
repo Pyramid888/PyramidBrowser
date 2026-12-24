@@ -7,7 +7,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
-	<string>PyramidBrowser</string>
+	<string>StrasseBrowser</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -65,17 +65,17 @@
 
 	<!-- Autorisations -->
 	<key>NSCameraUsageDescription</key>
-	<string>PyramidBrowser utilise la caméra pour scanner des QR codes et pour les sites web qui la demandent.</string>
+	<string>StrasseBrowser utilise la caméra pour scanner des QR codes et pour les sites web qui la demandent.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>PyramidBrowser utilise le microphone pour les sites web qui le demandent (appels, dictée vocale).</string>
+	<string>StrasseBrowser utilise le microphone pour les sites web qui le demandent (appels, dictée vocale).</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>PyramidBrowser partage votre position uniquement lorsqu'un site la demande et que vous l'autorisez.</string>
+	<string>StrasseBrowser partage votre position uniquement lorsqu'un site la demande et que vous l'autorisez.</string>
 	<key>NSFaceIDUsageDescription</key>
-	<string>Face ID verrouille l'accès au Mode Secret de PyramidBrowser.</string>
+	<string>Face ID verrouille l'accès au Mode Secret de StrasseBrowser.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>PyramidBrowser accède à vos photos pour téléverser des fichiers vers les sites web.</string>
+	<string>StrasseBrowser accède à vos photos pour téléverser des fichiers vers les sites web.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
-	<string>PyramidBrowser enregistre dans votre photothèque les images que vous téléchargez.</string>
+	<string>StrasseBrowser enregistre dans votre photothèque les images que vous téléchargez.</string>
 
 	<!-- Schémas ouverts via url_launcher -->
 	<key>LSApplicationQueriesSchemes</key>
@@ -126,7 +126,7 @@
 	<array>
 		<dict>
 			<key>CFBundleTypeName</key>
-			<string>Documents PyramidBrowser</string>
+			<string>Documents StrasseBrowser</string>
 			<key>CFBundleTypeRole</key>
 			<string>Viewer</string>
 			<key>LSHandlerRank</key>
