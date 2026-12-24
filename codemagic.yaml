@@ -121,6 +121,7 @@ workflows:
       - name: Préparer le projet Flutter
         script: |
           flutter create --org com.pyramid --project-name pyramid_browser --platforms=android,ios,windows .
+          python scripts/set_ios_bundle_identifier.py
           if (-not (Get-Command nuget -ErrorAction SilentlyContinue)) {
             choco install nuget.commandline --yes --no-progress
           }
