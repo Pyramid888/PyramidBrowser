@@ -8,7 +8,7 @@ if not project_file.is_file():
 content = project_file.read_text(encoding="utf-8")
 new_identifier = "com.pyramid.browser"
 
-setting = re.compile(r"(?m)^(\\s*PRODUCT_BUNDLE_IDENTIFIER\\s*=\\s*)([^;]+)(;)")
+setting = re.compile(r"(?m)^(\s*PRODUCT_BUNDLE_IDENTIFIER\s*=\s*)([^;]+)(;)")
 updated_values = []
 
 def update_identifier(match):
