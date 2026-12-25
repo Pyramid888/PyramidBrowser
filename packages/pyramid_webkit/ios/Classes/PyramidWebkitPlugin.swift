@@ -683,7 +683,7 @@ public class PyramidWebkitPlugin: NSObject, FlutterPlugin, FlutterStreamHandler 
             rules.append(contentsOf: adblockRules)
         }
 
-        let localAddressPattern = #"^https?://(localhost|[^/]+\\.localhost|[^/]+\\.local|[^/]+\\.lan|[^/]+\\.internal|home\\.arpa|[^/]+\\.home\\.arpa|127\\.[0-9]{1,3}\\.[0-9]{1,3}\\.[0-9]{1,3}|10\\.[0-9]{1,3}\\.[0-9]{1,3}\\.[0-9]{1,3}|172\\.(1[6-9]|2[0-9]|3[01])\\.[0-9]{1,3}\\.[0-9]{1,3}|192\\.168\\.[0-9]{1,3}\\.[0-9]{1,3}|169\\.254\\.[0-9]{1,3}\\.[0-9]{1,3}|\\[?(::1|::ffff:[0-9a-fA-F:.]+|fc[0-9a-fA-F:]+|fd[0-9a-fA-F:]+|fe80:[0-9a-fA-F:]+)\\]?)[:/]"#
+        let localAddressPattern = #"^https?://(localhost|[^/]+\.localhost|[^/]+\.local|[^/]+\.lan|[^/]+\.internal|home\.arpa|[^/]+\.home\.arpa|127\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}|10\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}|172\.(1[6-9]|2[0-9]|3[01])\.[0-9]{1,3}\.[0-9]{1,3}|192\.168\.[0-9]{1,3}\.[0-9]{1,3}|169\.254\.[0-9]{1,3}\.[0-9]{1,3}|\[?(::1|::ffff:[0-9a-fA-F:.]+|fc[0-9a-fA-F:]+|fd[0-9a-fA-F:]+|fe80:[0-9a-fA-F:]+)\]?)[:/]"#
         rules.append([
             "trigger": [
                 "url-filter": localAddressPattern,
