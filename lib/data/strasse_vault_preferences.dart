@@ -9,7 +9,8 @@ import 'cipher.dart';
 /// migrées : seules les préférences identifiées comme appartenant à PyramidBrowser
 /// sont reprises au premier lancement du coffre.
 class StrasseVaultPreferences implements SharedPreferences {
-  static const String _prefix = 'pyramidvault_pv1_';
+  static const String _prefix = 'strasse_device_p1_';
+  static const String legacyPrefix = 'pyramidvault_pv1_';
   final SharedPreferences _raw;
   final FieldCipher _cipher;
   final Map<String, Object> _cache = {};
@@ -206,6 +207,56 @@ class StrasseVaultPreferences implements SharedPreferences {
     _cache.clear();
     _physicalKeys.clear();
     _cipher.dispose();
+  }
+
+
+  static Future<int> migrateLegacyPreferences(
+    SharedPreferences raw,
+    FieldCipher legacyCipher,
+    StrasseVaultPreferences target,
+  ) async {
+    var migrated = 0;
+    final legacyKeys = raw.getKeys().where((key) => key.startsWith(legacyPrefix)).toList();
+    for (final physical in legacyKeys) {
+      try {
+        final encodedKey = physical.substring(legacyPrefix.length);
+        final encryptedKey = utf8.decode(base64Url.decode(base64Url.normalize(encodedKey)));
+        final logicalKey = legacyCipher.decrypt(encryptedKey);
+        final storedValue = raw.getString(physical);
+        if (storedValue == null) continue;
+        final clearValue = legacyCipher.decrypt(storedValue);
+        final decoded = jsonDecode(clearValue);
+        if (decoded is! Map<String, dynamic>) continue;
+        final value = decoded['value'];
+        var ok = false;
+        switch (decoded['type']) {
+          case 'bool':
+            if (value is bool) ok = await target.setBool(logicalKey, value);
+            break;
+          case 'int':
+            if (value is int) ok = await target.setInt(logicalKey, value);
+            break;
+          case 'double':
+            if (value is num) ok = await target.setDouble(logicalKey, value.toDouble());
+            break;
+          case 'string':
+            if (value is String) ok = await target.setString(logicalKey, value);
+            break;
+          case 'stringList':
+            if (value is List && value.every((item) => item is String)) {
+              ok = await target.setStringList(logicalKey, value.cast<String>());
+            }
+            break;
+        }
+        if (ok) {
+          await raw.remove(physical);
+          migrated++;
+        }
+      } catch (_) {
+        // Un élément ancien illisible est conservé dans son enveloppe d'origine.
+      }
+    }
+    return migrated;
   }
 
   @override
