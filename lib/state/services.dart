@@ -580,6 +580,42 @@ class AppServices {
     await StrasseVault.lock();
   }
 
+  static Future<void> startEngine() {
+    final existing = _engineInitialization;
+    if (existing != null) return existing;
+
+    final engine = _pendingEngine;
+    final config = _pendingEngineConfig;
+    final events = _pendingEngineEvents;
+    final services = _instance;
+    if (engine == null || config == null || events == null || services == null) {
+      return Future<void>.error(
+        StateError('Le moteur du navigateur n’est pas prêt à être démarré.'),
+      );
+    }
+
+    _pendingEngine = null;
+    _pendingEngineConfig = null;
+    _pendingEngineEvents = null;
+    final initialization = _initializeEngine(engine, config, events, services);
+    _engineInitialization = initialization;
+    return initialization;
+  }
+
+  static Future<void> _initializeEngine(
+    BrowserEngineController engine,
+    EngineConfig config,
+    StreamSubscription<EngineEvent> subscription,
+    AppServices services,
+  ) async {
+    try {
+      await engine.initialize(config);
+      await _applyStoredPermissions(services);
+    } finally {
+      await subscription.cancel();
+    }
+  }
+
   static Future<AppServices> switchProfile(String profile) async {
     final old = instance;
     if (profile == old.profileId) return old;
