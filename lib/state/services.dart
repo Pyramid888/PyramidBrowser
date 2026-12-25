@@ -138,7 +138,7 @@ class AppServices {
     return vault.downloads;
   }
 
-  String key(String k) => profileId == 'default' ? k : '\${k}_$profileId';
+  String key(String k) => profileId == 'default' ? k : '${k}_$profileId';
 
   String? engineContainer(String? container) {
     if (profileId == 'default') return container;
@@ -231,7 +231,7 @@ class AppServices {
       status?.call('Les anciennes données seront migrées à la prochaine ouverture de StrasseVault.');
     }
 
-    status?.call('Interface prête · démarrage du moteur \${engine.name}.');
+    status?.call('Interface prête · démarrage du moteur ${engine.name}.');
     _pendingEngine = engine;
     _pendingEngineConfig = buildConfig(settings, adblock);
     _pendingEngineEvents = subscription;
@@ -387,8 +387,8 @@ class AppServices {
   ) async {
     for (final row in await legacyDb.select(legacyDb.downloadRows).get()) {
       final savePath = File(legacyCipher.decrypt(row.savePath));
-      final purpose = 'download-$profileId-\${row.id}';
-      final sealed = File('\${savePath.path}.pvlt');
+      final purpose = 'download-$profileId-${row.id}';
+      final sealed = File('${savePath.path}.pvlt');
       if (!await savePath.exists() && await sealed.exists()) {
         await StrasseVault.restoreFile(
           sealedFile: sealed,
@@ -405,8 +405,8 @@ class AppServices {
         );
       }
 
-      final part = File('\${savePath.path}.part');
-      final partSealed = File('\${part.path}.pvlt');
+      final part = File('${savePath.path}.part');
+      final partSealed = File('${part.path}.pvlt');
       if (!await part.exists() && await partSealed.exists()) {
         await StrasseVault.restoreFile(
           sealedFile: partSealed,
