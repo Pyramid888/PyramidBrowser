@@ -76,6 +76,16 @@ class BrowserNotifier extends StateNotifier<BrowserState> {
 
   BrowserEngineController get _engine => ref.read(engineProvider);
 
+  Future<void> _refreshEngineSecurityMode() async {
+    final services = ref.read(servicesProvider);
+    final settings = ref.read(settingsProvider);
+    final base = AppServices.buildConfig(settings, services.adblock);
+    await _engine.applyConfig(
+      base.copyWith(isolationMode: base.isolationMode || state.secretView),
+    );
+  }
+
+
   Future<void> start({String? launchUrl}) async {
     await AppServices.engineReady;
     await _sub?.cancel();
@@ -88,6 +98,7 @@ class BrowserNotifier extends StateNotifier<BrowserState> {
     if (ref.read(settingsProvider).b('restoreSession', true)) restored = await _restoreSession();
     if (!restored) await openTab();
     if (launchUrl != null) await openTab(url: launchUrl);
+    await _refreshEngineSecurityMode();
   }
 
   @override
@@ -237,6 +248,7 @@ class BrowserNotifier extends StateNotifier<BrowserState> {
     state = state.copyWith(activeId: id, secretView: t.isSecret);
     _patchTab(id, (x) => x.copyWith(lastActive: DateTime.now()));
     await _engine.selectTab(id);
+    await _refreshEngineSecurityMode();
     if (t.zoom != 1.0) unawaited(_engine.setZoom(id, t.zoom));
     final partner = _tab(t.splitWith ?? '');
     if (partner != null) await _wake(partner);
@@ -373,6 +385,7 @@ class BrowserNotifier extends StateNotifier<BrowserState> {
     }
     ref.read(secretUnlockedProvider.notifier).state = false;
     await ref.read(servicesProvider).lockVault();
+    await _refreshEngineSecurityMode();
   }
 
   Future<void> setSecretView(bool secret) async {

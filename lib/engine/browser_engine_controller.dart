@@ -35,6 +35,22 @@ class EngineConfig {
     required this.findScript,
     required this.probeScript,
   });
+
+  EngineConfig copyWith({bool? isolationMode}) => EngineConfig(
+        httpsOnly: httpsOnly,
+        isolationMode: isolationMode ?? this.isolationMode,
+        dohUri: dohUri,
+        resistFingerprinting: resistFingerprinting,
+        adblock: adblock,
+        rules: rules,
+        textScale: textScale,
+        cookiePolicy: cookiePolicy,
+        remoteDebugging: remoteDebugging,
+        fingerprintScript: fingerprintScript,
+        darkScript: darkScript,
+        findScript: findScript,
+        probeScript: probeScript,
+      );
 }
 
 sealed class EngineEvent {
