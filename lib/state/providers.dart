@@ -59,9 +59,9 @@ final translatorProvider = Provider<Translator>((ref) {
 
 final toastProvider = StateProvider<String?>((ref) => null);
 final secretUnlockedProvider = StateProvider<bool>((ref) => false);
-final vaultBookmarksProvider = FutureProvider.autoDispose<List<BookmarkItem>>((ref) {
-  ref.watch(secretUnlockedProvider);
-  return ref.read(servicesProvider).secretBookmarks.all();
+final vaultBookmarksProvider = FutureProvider.autoDispose.family<List<BookmarkItem>, int?>((ref, parent) {
+  if (!ref.watch(secretUnlockedProvider)) return const <BookmarkItem>[];
+  return ref.read(servicesProvider).secretBookmarks.children(parent);
 });
 
 final vaultDownloadsProvider = StateNotifierProvider<DownloadsNotifier, List<DownloadItem>>((ref) {

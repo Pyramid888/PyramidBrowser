@@ -34,6 +34,7 @@ const Map<String, ActionDef> kActions = {
   'reopen': ActionDef('reopen', 'Rouvrir un onglet', Icons.restore_page_outlined),
   'newContainer': ActionDef('newContainer', 'Onglet conteneur', Icons.layers_outlined),
   'bookmarks': ActionDef('bookmarks', 'Favoris', Icons.star_outline_rounded),
+  'secretBookmarks': ActionDef('secretBookmarks', 'Favoris secrets', Icons.bookmark_lock_outlined),
   'history': ActionDef('history', 'Historique', Icons.history_rounded),
   'downloads': ActionDef('downloads', 'Téléchargements', Icons.download_rounded),
   'extensions': ActionDef('extensions', 'Extensions', Icons.extension_outlined),
@@ -79,14 +80,14 @@ const Map<String, ActionDef> kActions = {
 };
 
 const List<String> kDefaultMenuMobile = [
-  'newTab', 'secret', 'bookmarks', 'history', 'downloads', 'extensions', 'find', 'desktop', 'dark', 'textSize', 'share', 'settings',
+  'newTab', 'secret', 'bookmarks', 'secretBookmarks', 'history', 'downloads', 'extensions', 'find', 'desktop', 'dark', 'textSize', 'share', 'settings',
   'reader', 'translate', 'tts', 'hide', 'pdf', 'print', 'split', 'pin', 'mute', 'pip', 'videoSpeed', 'devtools', 'collections',
   'addCollection', 'passwords', 'savePassword', 'fill', 'autofill', 'notes', 'drop', 'sync', 'profiles', 'permissions', 'installApp',
   'webApps', 'newContainer', 'reopen', 'visualSearch', 'shield', 'shredder',
 ];
 
 const List<String> kDefaultMenuDesktop = [
-  'newTab', 'secret', 'newContainer', 'reopen', 'bookmarks', 'history', 'downloads', 'extensions', 'find', 'reader', 'translate', 'tts',
+  'newTab', 'secret', 'newContainer', 'reopen', 'bookmarks', 'secretBookmarks', 'history', 'downloads', 'extensions', 'find', 'reader', 'translate', 'tts',
   'hide', 'dark', 'pdf', 'print', 'sidebar', 'verticalTabs', 'split', 'pin', 'mute', 'pip', 'videoSpeed', 'devtools', 'collections',
   'addCollection', 'passwords', 'savePassword', 'fill', 'autofill', 'notes', 'drop', 'sync', 'profiles', 'permissions', 'installApp',
   'webApps', 'visualSearch', 'shield', 'shredder', 'settings',
@@ -199,6 +200,15 @@ class Actions {
           nb.navigate(u);
           _closeAllPanels(context);
         }));
+      case 'secretBookmarks':
+        if (!await ensureVaultAccess(context, ref)) return;
+        await showPanel(context, tr('Favoris secrets'), BookmarksPanel(
+          secure: true,
+          onOpen: (url) {
+            nb.navigate(url);
+            _closeAllPanels(context);
+          },
+        ));
       case 'history':
         await showPanel(context, tr('Historique'), HistoryPanel(onOpen: (u) {
           nb.navigate(u);

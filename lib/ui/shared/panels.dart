@@ -5,6 +5,8 @@ import 'package:flutter/material.dart' hide Text;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/utils.dart';
 import '../../data/models.dart';
+import '../../data/repositories.dart';
+import '../../state/services.dart';
 import '../../state/browser_notifier.dart';
 import '../../state/providers.dart';
 import 'common.dart';
@@ -15,7 +17,8 @@ typedef OpenUrl = void Function(String url);
 // =============================================================================== FAVORIS
 class BookmarksPanel extends ConsumerStatefulWidget {
   final OpenUrl onOpen;
-  const BookmarksPanel({super.key, required this.onOpen});
+  final bool secure;
+  const BookmarksPanel({super.key, required this.onOpen, this.secure = false});
   @override
   ConsumerState<BookmarksPanel> createState() => _BookmarksPanelState();
 }
@@ -24,9 +27,22 @@ class _BookmarksPanelState extends ConsumerState<BookmarksPanel> {
   final List<BookmarkItem> _path = [];
 
   int? get _current => _path.isEmpty ? null : _path.last.id;
+  BookmarkRepository get _repository => widget.secure
+      ? ref.read(servicesProvider).secretBookmarks
+      : ref.read(bookmarkRepoProvider);
+
+  void _refreshBookmarks() {
+    if (widget.secure) {
+      ref.invalidate(vaultBookmarksProvider);
+    } else {
+      ref.invalidate(bookmarksProvider);
+      ref.invalidate(allBookmarksProvider);
+    }
+  }
+
 
   Future<void> _export() async {
-    final html = await ref.read(bookmarkRepoProvider).exportHtml();
+    final html = await _repository.exportHtml();
     final bytes = utf8.encode(html);
     final mobile = Platform.isAndroid || Platform.isIOS;
     final out = await FilePicker.platform.saveFile(
@@ -45,45 +61,44 @@ class _BookmarksPanelState extends ConsumerState<BookmarksPanel> {
     if (r == null) return;
     final f = r.files.single;
     final data = f.bytes ?? await File(f.path!).readAsBytes();
-    final n = await ref.read(bookmarkRepoProvider).importHtml(utf8.decode(data, allowMalformed: true));
-    ref.invalidate(bookmarksProvider);
-    ref.invalidate(allBookmarksProvider);
+    final n = await _repository.importHtml(utf8.decode(data, allowMalformed: true));
+    _refreshBookmarks();
     toast(ref, '$n éléments importés');
   }
 
   Future<void> _newFolder() async {
     final name = await promptText(context, 'Nouveau dossier', hint: 'Nom du dossier');
     if (name == null || name.trim().isEmpty) return;
-    await ref.read(bookmarkRepoProvider).addFolder(name.trim(), parentId: _current);
-    ref.invalidate(bookmarksProvider);
-    ref.invalidate(allBookmarksProvider);
+    await _repository.addFolder(name.trim(), parentId: _current);
+    _refreshBookmarks();
+    _refreshBookmarks();
   }
 
   Future<void> _rename(BookmarkItem b) async {
     final name = await promptText(context, 'Renommer', initial: b.title);
     if (name == null || name.trim().isEmpty) return;
-    await ref.read(bookmarkRepoProvider).update(b.id, title: name.trim());
-    ref.invalidate(bookmarksProvider);
-    ref.invalidate(allBookmarksProvider);
+    await _repository.update(b.id, title: name.trim());
+    _refreshBookmarks();
   }
 
   Future<void> _delete(BookmarkItem b) async {
     if (b.isFolder && !await confirmDialog(context, 'Supprimer le dossier', 'Le dossier et son contenu seront supprimés.', action: 'Supprimer')) return;
-    await ref.read(bookmarkRepoProvider).delete(b.id);
-    ref.invalidate(bookmarksProvider);
-    ref.invalidate(allBookmarksProvider);
+    await _repository.delete(b.id);
+    _refreshBookmarks();
   }
 
   @override
   Widget build(BuildContext context) {
-    final items = ref.watch(bookmarksProvider(_current));
+    final items = widget.secure
+        ? ref.watch(vaultBookmarksProvider(_current))
+        : ref.watch(bookmarksProvider(_current));
     return Column(children: [
       Padding(
         padding: const EdgeInsets.fromLTRB(8, 4, 8, 0),
         child: Row(children: [
           if (_path.isNotEmpty) IconButton(icon: const Icon(Icons.arrow_back_rounded), onPressed: () => setState(_path.removeLast)),
           Expanded(
-            child: Text(_path.isEmpty ? 'Favoris' : _path.map((e) => e.title).join(' › '),
+            child: Text(_path.isEmpty ? (widget.secure ? 'Favoris secrets' : 'Favoris') : _path.map((e) => e.title).join(' › '),
                 style: Theme.of(context).textTheme.titleMedium, maxLines: 1, overflow: TextOverflow.ellipsis),
           ),
           IconButton(tooltip: 'Nouveau dossier', icon: const Icon(Icons.create_new_folder_outlined), onPressed: _newFolder),
@@ -209,17 +224,23 @@ class _HistoryPanelState extends ConsumerState<HistoryPanel> {
 
 // =============================================================================== TÉLÉCHARGEMENTS
 class DownloadsPanel extends ConsumerWidget {
-  const DownloadsPanel({super.key});
+  final bool secure;
+  const DownloadsPanel({super.key, this.secure = false});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final list = ref.watch(downloadsProvider);
-    final n = ref.read(downloadsProvider.notifier);
+    if (secure && !ref.watch(secretUnlockedProvider)) {
+      return const Center(child: Text('StrasseVault est verrouillé.'));
+    }
+    final list = secure ? ref.watch(vaultDownloadsProvider) : ref.watch(downloadsProvider);
+    final n = secure
+        ? ref.read(vaultDownloadsProvider.notifier)
+        : ref.read(downloadsProvider.notifier);
     return Column(children: [
       Padding(
         padding: const EdgeInsets.fromLTRB(16, 8, 8, 0),
         child: Row(children: [
-          Expanded(child: Text('Téléchargements', style: Theme.of(context).textTheme.titleMedium)),
+          Expanded(child: Text(secure ? 'Téléchargements scellés' : 'Téléchargements', style: Theme.of(context).textTheme.titleMedium)),
           TextButton(onPressed: n.clearFinished, child: const Text('Vider la liste')),
         ]),
       ),
