@@ -8,7 +8,8 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
 import 'package:pointycastle/export.dart' as pc;
 import 'google_account.dart';
-import '../data/pyramid_vault.dart';
+import '../data/strasse_vault.dart';
+import '../data/cipher.dart';
 import '../data/extra_repositories.dart';
 import '../data/repositories.dart';
 
@@ -66,23 +67,47 @@ class SyncService {
   }
 
   static Future<String?> savedPassphrase(String profile) async {
-    final stored = await _storage.read(key: 'sync_pass_$profile');
+    final key = 'sync_pass_$profile';
+    final stored = await _storage.read(key: key);
     if (stored == null || stored.isEmpty) return null;
-    final clear = PyramidVault.decryptSecret('sync-passphrase-$profile', stored);
-    if (!PyramidVault.isEncryptedSecret(stored)) {
-      await _storage.write(
-        key: 'sync_pass_$profile',
-        value: PyramidVault.encryptSecret('sync-passphrase-$profile', clear),
-      );
+
+    if (KeyVault.isBrowserEncryptedSecret(stored)) {
+      return KeyVault.decryptBrowserSecret('sync-passphrase-$profile', stored);
     }
+
+    var clear = stored;
+    if (StrasseVault.isEncryptedSecret(stored)) {
+      final legacyKey = await KeyVault.readLegacyMasterKey();
+      if (legacyKey != null) {
+        try {
+          clear = StrasseVault.decryptSecretWithKey(
+            legacyKey,
+            'sync-passphrase-$profile',
+            stored,
+          );
+        } finally {
+          legacyKey.fillRange(0, legacyKey.length, 0);
+        }
+      } else if (StrasseVault.isUnlocked) {
+        clear = StrasseVault.decryptSecret('sync-passphrase-$profile', stored);
+      } else {
+        return null;
+      }
+    }
+
+    await _storage.write(
+      key: key,
+      value: await KeyVault.encryptBrowserSecret('sync-passphrase-$profile', clear),
+    );
     return clear;
   }
 
-  static Future<void> savePassphrase(String profile, String passphrase) =>
-      _storage.write(
-        key: 'sync_pass_$profile',
-        value: PyramidVault.encryptSecret('sync-passphrase-$profile', passphrase),
-      );
+  static Future<void> savePassphrase(String profile, String passphrase) async {
+    await _storage.write(
+      key: 'sync_pass_$profile',
+      value: await KeyVault.encryptBrowserSecret('sync-passphrase-$profile', passphrase),
+    );
+  }
   static Future<void> forgetPassphrase(String profile) => _storage.delete(key: 'sync_pass_$profile');
 
   Future<bool> init() async {

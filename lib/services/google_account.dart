@@ -8,7 +8,8 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:http/http.dart' as http;
 import 'package:url_launcher/url_launcher.dart';
-import '../data/pyramid_vault.dart';
+import '../data/strasse_vault.dart';
+import '../data/cipher.dart';
 
 class GoogleAccountSession {
   final String accessToken;
@@ -188,7 +189,7 @@ class GoogleAccountService {
       if (refreshToken != null && refreshToken.isNotEmpty) {
         await _secureStorage.write(
           key: _refreshTokenKey,
-          value: PyramidVault.encryptSecret('google-refresh-token', refreshToken),
+          value: await KeyVault.encryptBrowserSecret('google-refresh-token', refreshToken),
         );
       }
       return _sessionFromToken(accessToken);
@@ -201,11 +202,33 @@ class GoogleAccountService {
   static Future<GoogleAccountSession?> _refreshWindows() async {
     final storedToken = await _secureStorage.read(key: _refreshTokenKey);
     if (storedToken == null || storedToken.isEmpty) return null;
-    final refreshToken = PyramidVault.decryptSecret('google-refresh-token', storedToken);
-    if (!PyramidVault.isEncryptedSecret(storedToken)) {
+    final String refreshToken;
+    if (KeyVault.isBrowserEncryptedSecret(storedToken)) {
+      refreshToken = await KeyVault.decryptBrowserSecret('google-refresh-token', storedToken);
+    } else {
+      var clear = storedToken;
+      if (StrasseVault.isEncryptedSecret(storedToken)) {
+        final legacyKey = await KeyVault.readLegacyMasterKey();
+        if (legacyKey != null) {
+          try {
+            clear = StrasseVault.decryptSecretWithKey(
+              legacyKey,
+              'google-refresh-token',
+              storedToken,
+            );
+          } finally {
+            legacyKey.fillRange(0, legacyKey.length, 0);
+          }
+        } else if (StrasseVault.isUnlocked) {
+          clear = StrasseVault.decryptSecret('google-refresh-token', storedToken);
+        } else {
+          return null;
+        }
+      }
+      refreshToken = clear;
       await _secureStorage.write(
         key: _refreshTokenKey,
-        value: PyramidVault.encryptSecret('google-refresh-token', refreshToken),
+        value: await KeyVault.encryptBrowserSecret('google-refresh-token', refreshToken),
       );
     }
 

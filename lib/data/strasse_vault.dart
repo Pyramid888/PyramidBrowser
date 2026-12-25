@@ -408,6 +408,36 @@ class StrasseVault {
     }
   }
 
+  static String decryptSecretWithKey(
+    Uint8List masterKey,
+    String purpose,
+    String stored,
+  ) {
+    if (stored.isEmpty || !isEncryptedSecret(stored)) return stored;
+    if (masterKey.length != _keyLength) {
+      throw const StrasseVaultException('La clé historique du secret est invalide.');
+    }
+    List<int>? raw;
+    Uint8List? masterCopy;
+    try {
+      masterCopy = Uint8List.fromList(masterKey);
+      final digest = crypto_hash.Hmac(crypto_hash.sha256, masterCopy)
+          .convert(utf8.encode('PyramidVault/secret/v1/$purpose'));
+      raw = base64Decode(stored.substring(5));
+      if (raw.length < 28) throw const FormatException('Secret historique tronqué.');
+      final key = enc.Key(Uint8List.fromList(digest.bytes));
+      final nonce = enc.IV(Uint8List.fromList(raw.sublist(0, 12)));
+      final encrypted = enc.Encrypted(Uint8List.fromList(raw.sublist(12)));
+      return enc.Encrypter(enc.AES(key, mode: enc.AESMode.gcm))
+          .decrypt(encrypted, iv: nonce);
+    } catch (_) {
+      throw const StrasseVaultException('Secret historique illisible ou corrompu.');
+    } finally {
+      masterCopy?.fillRange(0, masterCopy.length, 0);
+      raw?.fillRange(0, raw.length, 0);
+    }
+  }
+
   static Future<void> changePassphrase(String currentPassphrase, String newPassphrase) =>
       _serialize(() => _changePassphrase(currentPassphrase, newPassphrase));
 

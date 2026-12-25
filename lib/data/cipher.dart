@@ -263,6 +263,45 @@ class KeyVault {
     return difference == 0;
   }
 
+  static bool isBrowserEncryptedSecret(String value) => value.startsWith('sds1:');
+
+  static Future<String> encryptBrowserSecret(String purpose, String plaintext) async {
+    if (plaintext.isEmpty) return plaintext;
+    if (isBrowserEncryptedSecret(plaintext)) return plaintext;
+    final key = await readOrCreateBrowserMasterKey();
+    final cipher = FieldCipher.create(key);
+    key.fillRange(0, key.length, 0);
+    try {
+      final payload = jsonEncode(<String, String>{
+        'purpose': purpose,
+        'value': plaintext,
+      });
+      return 'sds1:${cipher.encrypt(payload)}';
+    } finally {
+      cipher.dispose();
+    }
+  }
+
+  static Future<String> decryptBrowserSecret(String purpose, String stored) async {
+    if (stored.isEmpty || !isBrowserEncryptedSecret(stored)) return stored;
+    final key = await readOrCreateBrowserMasterKey();
+    final cipher = FieldCipher.create(key);
+    key.fillRange(0, key.length, 0);
+    try {
+      final decoded = jsonDecode(cipher.decrypt(stored.substring(5)));
+      if (decoded is! Map<String, dynamic> ||
+          decoded['purpose'] != purpose ||
+          decoded['value'] is! String) {
+        throw const FormatException('Le secret local StrasseBrowser ne correspond pas à son usage.');
+      }
+      return decoded['value'] as String;
+    } catch (_) {
+      throw const FormatException('Le secret local StrasseBrowser est illisible ou altéré.');
+    } finally {
+      cipher.dispose();
+    }
+  }
+
   static Future<void> eraseLegacyMasterKey() =>
       _storage.delete(key: _keyName);
 
