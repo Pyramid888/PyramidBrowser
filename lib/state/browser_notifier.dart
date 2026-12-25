@@ -291,8 +291,13 @@ class BrowserNotifier extends StateNotifier<BrowserState> {
     if (!t.sleeping) await _engine.closeTab(id);
     if (t.isSecret && !remaining.any((x) => x.isSecret)) {
       await _engine.clearSecretData();
-      ref.read(secretUnlockedProvider.notifier).state = false;
       state = state.copyWith(secretView: false);
+      await ref.read(servicesProvider).lockVault();
+      ref.read(secretUnlockedProvider.notifier).state = false;
+      ref.invalidate(passwordsProvider);
+      ref.invalidate(autofillProvider);
+      ref.invalidate(vaultBookmarksProvider);
+      ref.invalidate(vaultDownloadsProvider);
     }
     if (state.activeId == id) {
       final sameMode = remaining.where((x) => x.isSecret == state.secretView).toList();

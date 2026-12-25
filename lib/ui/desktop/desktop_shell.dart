@@ -12,6 +12,7 @@ import '../../state/browser_notifier.dart';
 import '../../state/providers.dart';
 import '../mobile/toolbar_editor.dart';
 import '../shared/actions.dart';
+import '../shared/vault_access.dart';
 import '../shared/banners.dart';
 import '../shared/common.dart';
 import '../shared/vault_access.dart';
@@ -112,7 +113,9 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
       case 'collections':
         _openPanel('collections');
       case 'downloads':
-        await showDownloadsPopover(context, ref);
+        final secure = ref.read(browserProvider).secretView;
+        if (secure && !await ensureVaultAccess(context, ref)) return;
+        await showDownloadsPopover(context, ref, secure: secure);
       case 'extensions':
         await showExtensionsPopover(context, ref);
       case 'profiles':
@@ -145,7 +148,7 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
       'find': () => _runAction('find'),
       'history': () => _openPanel('history'),
       'bookmarks': () => _openPanel('bookmarks'),
-      'downloads': () => showDownloadsPopover(context, ref),
+      'downloads': () => _runAction('downloads'),
       'bookmarkPage': () => _runAction('addBookmark'),
       'nextTab': () {
         final tabs = st.tabs;

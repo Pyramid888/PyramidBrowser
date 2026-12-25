@@ -17,7 +17,7 @@ Future<void> main(List<String> args) async {
       size: Size(1280, 820),
       minimumSize: Size(880, 560),
       center: true,
-      title: 'PyramidBrowser',
+      title: 'StrasseBrowser',
       titleBarStyle: TitleBarStyle.hidden,
       backgroundColor: Colors.transparent,
     );

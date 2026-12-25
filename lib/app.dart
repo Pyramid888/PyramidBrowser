@@ -21,6 +21,8 @@ class LaunchArgs {
   static String? appUrl;
 }
 
+final GlobalKey<NavigatorState> appNavigatorKey = GlobalKey<NavigatorState>();
+
 class StrasseBrowserApp extends StatefulWidget {
   const StrasseBrowserApp({super.key});
 
@@ -213,6 +215,10 @@ class _ReadyAppState extends ConsumerState<_ReadyApp> with WidgetsBindingObserve
 
   Future<void> _closeWindowsApp() async {
     try {
+      if (AppServices.ready && AppServices.instance.vaultUnlocked) {
+        appNavigatorKey.currentState?.popUntil((route) => route.isFirst);
+        await ref.read(browserProvider.notifier).lockSecretTabs();
+      }
       await AppServices.shutdown();
       await windowManager.setPreventClose(false);
       await windowManager.destroy();
@@ -234,7 +240,12 @@ class _ReadyAppState extends ConsumerState<_ReadyApp> with WidgetsBindingObserve
     _idleLockTimer?.cancel();
     if (mounted) setState(() => _sensitiveUiHidden = true);
     try {
+      appNavigatorKey.currentState?.popUntil((route) => route.isFirst);
       await ref.read(browserProvider.notifier).lockSecretTabs();
+      ref.invalidate(passwordsProvider);
+      ref.invalidate(autofillProvider);
+      ref.invalidate(vaultBookmarksProvider);
+      ref.invalidate(vaultDownloadsProvider);
       _lockFailed = false;
       if (mounted && !keepHidden) setState(() => _sensitiveUiHidden = false);
     } catch (error) {
@@ -319,6 +330,14 @@ class _ReadyAppState extends ConsumerState<_ReadyApp> with WidgetsBindingObserve
 
   @override
   Widget build(BuildContext context) {
+    ref.listen<bool>(secretUnlockedProvider, (previous, next) {
+      if (next) {
+        _scheduleVaultIdleLock();
+      } else {
+        _idleLockTimer?.cancel();
+        _idleLockTimer = null;
+      }
+    });
     final s = ref.watch(settingsProvider);
     final mode = switch (s.themeMode) { 1 => ThemeMode.light, 2 => ThemeMode.dark, _ => ThemeMode.system };
     final desktop = isDesktopPlatform;
@@ -332,6 +351,7 @@ class _ReadyAppState extends ConsumerState<_ReadyApp> with WidgetsBindingObserve
       key: ValueKey('app-${I18n.code}'),
       title: 'StrasseBrowser',
       debugShowCheckedModeBanner: false,
+      navigatorKey: appNavigatorKey,
       scaffoldMessengerKey: messengerKey,
       themeMode: mode,
       theme: light,

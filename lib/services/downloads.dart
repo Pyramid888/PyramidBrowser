@@ -147,7 +147,7 @@ class DownloadsNotifier extends StateNotifier<List<DownloadItem>> {
 
   /// Enregistre des octets (PDF exporté, fichier reçu via Drop) dans le dossier de téléchargements.
   Future<String> saveBytes(String name, List<int> bytes) async {
-    if (_locking) throw StateError('PyramidVault est en cours de verrouillage.');
+    if (_locking) throw StateError('StrasseVault est en cours de verrouillage.');
     final dir = await _saveDir();
     final path = _uniquePath(dir, sanitizeFileName(name));
     await File(path).writeAsBytes(bytes, flush: true);

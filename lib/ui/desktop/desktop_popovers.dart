@@ -167,7 +167,13 @@ Future<void> showSettingsDialog(BuildContext context) {
 Future<void> showShieldPopover(BuildContext context) =>
     showPopover<void>(context, width: 380, alignment: Alignment.topLeft, margin: const EdgeInsets.fromLTRB(150, 84, 8, 8), builder: (_) => const ShieldPanel());
 
-Future<void> showDownloadsPopover(BuildContext context, WidgetRef ref) => showPopover<void>(context, width: 440, height: 480, builder: (_) => const DownloadsPanel());
+Future<void> showDownloadsPopover(BuildContext context, WidgetRef ref, {bool secure = false}) =>
+    showPopover<void>(
+      context,
+      width: 440,
+      height: 480,
+      builder: (_) => DownloadsPanel(secure: secure),
+    );
 
 Future<void> showExtensionsPopover(BuildContext context, WidgetRef ref) => showPopover<void>(context, width: 460, height: 540, builder: (_) => const ExtensionsPanel());
 
