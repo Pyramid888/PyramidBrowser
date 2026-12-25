@@ -239,11 +239,6 @@ class StrasseVault {
         throw const StrasseVaultException('La création de StrasseVault a été interrompue par un verrouillage.');
       }
       _masterKey = Uint8List.fromList(masterKey);
-      // Un échec de suppression ne rend pas le coffre illisible : la copie
-      // reste dans le stockage natif sécurisé, jamais dans un fichier clair.
-      try {
-        await KeyVault.eraseLegacyMasterKey();
-      } catch (_) {}
     } catch (_) {
       if (await File(file.path + '.tmp').exists()) {
         await File(file.path + '.tmp').delete();

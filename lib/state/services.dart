@@ -210,6 +210,20 @@ class AppServices {
     final preferenceCipher = FieldCipher.create(deviceKey);
     deviceKey.fillRange(0, deviceKey.length, 0);
     final prefs = await StrasseVaultPreferences.open(rawPrefs, preferenceCipher);
+    final legacyKey = await KeyVault.readLegacyMasterKey();
+    if (legacyKey != null) {
+      final legacyCipher = FieldCipher.create(legacyKey);
+      try {
+        await StrasseVaultPreferences.migrateLegacyPreferences(
+          rawPrefs,
+          legacyCipher,
+          prefs as StrasseVaultPreferences,
+        );
+      } finally {
+        legacyCipher.dispose();
+        legacyKey.fillRange(0, legacyKey.length, 0);
+      }
+    }
     final profile = ProfileManager(prefs, preferenceCipher).active;
     final settings = _readSettings(prefs, preferenceCipher, profile);
     await I18n.load(I18n.resolve(settings.str('uiLang', 'system'), _systemLang()));
