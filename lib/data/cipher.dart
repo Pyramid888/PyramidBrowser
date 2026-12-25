@@ -113,39 +113,8 @@ class KeyVault {
   static Future<bool> biometricUnlockEnabled() async =>
       (await _storage.read(key: _biometricUnlockName)) == 'true';
 
-  static Future<void> setBiometricUnlockEnabled(bool enabled) async {
-    final current = await biometricUnlockEnabled();
-    if (current == enabled) return;
-
-    if (_hasBiometricSecureStore) {
-      if (enabled) {
-        final deviceSecret = await readOrCreateVaultDeviceSecret(useBiometrics: true);
-        deviceSecret.fillRange(0, deviceSecret.length, 0);
-      } else {
-        final deviceSecret = await readVaultDeviceSecret(useBiometrics: true);
-        if (deviceSecret == null) {
-          throw StateError('Le secret biométrique du coffre est absent.');
-        }
-        try {
-          await _storage.write(
-            key: _vaultDeviceSecretName,
-            value: base64Encode(deviceSecret),
-          );
-          final verified = await readVaultDeviceSecret(useBiometrics: false);
-          if (verified == null || verified.length != 32) {
-            verified?.fillRange(0, verified.length, 0);
-            throw StateError('Impossible de migrer le secret vers le stockage sécurisé standard.');
-          }
-          verified.fillRange(0, verified.length, 0);
-          await _biometricStorage.delete(key: _vaultDeviceSecretName);
-        } finally {
-          deviceSecret.fillRange(0, deviceSecret.length, 0);
-        }
-      }
-    }
-
-    await _storage.write(key: _biometricUnlockName, value: enabled ? 'true' : 'false');
-  }
+  static Future<void> setBiometricUnlockEnabled(bool enabled) =>
+      _storage.write(key: _biometricUnlockName, value: enabled ? 'true' : 'false');
 
   static Future<Uint8List> readLegacyOrCreateMasterKey() async {
     var hex = await _storage.read(key: _keyName);

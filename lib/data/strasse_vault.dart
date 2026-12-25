@@ -224,8 +224,7 @@ class StrasseVault {
 
     // La clé maître du coffre est indépendante de la clé quotidienne du navigateur.
     final masterKey = _randomBytes(_keyLength);
-    final useBiometrics = await KeyVault.biometricUnlockEnabled();
-    final deviceSecret = await KeyVault.readOrCreateVaultDeviceSecret(useBiometrics: useBiometrics);
+    final deviceSecret = await KeyVault.readOrCreateVaultDeviceSecret();
     try {
       final document = await _wrapMasterKeyDocument(
         masterKey,
@@ -297,7 +296,12 @@ class StrasseVault {
         throw const FormatException('Version StrasseVault non prise en charge.');
       }
       if (version == 2) {
-        deviceSecret = await KeyVault.readVaultDeviceSecret(useBiometrics: useBiometrics);
+        deviceSecret = await KeyVault.readVaultDeviceSecret();
+        if (deviceSecret == null && useBiometrics) {
+          // Compatibilité avec les coffres créés avant la séparation des clés
+          // biométriques et de la clé de déchiffrement par phrase secrète.
+          deviceSecret = await KeyVault.readVaultDeviceSecret(useBiometrics: true);
+        }
         if (deviceSecret == null) {
           throw const StrasseVaultException(
             'Le secret local protégé par le système est absent. Le coffre ne peut pas être déverrouillé sur cette installation.',
@@ -420,7 +424,10 @@ class StrasseVault {
     final file = await _file();
     final currentKey = requireMasterKey();
     final useBiometrics = await biometricUnlockEnabled();
-    final deviceSecret = await KeyVault.readVaultDeviceSecret(useBiometrics: useBiometrics);
+    var deviceSecret = await KeyVault.readVaultDeviceSecret();
+    if (deviceSecret == null && useBiometrics) {
+      deviceSecret = await KeyVault.readVaultDeviceSecret(useBiometrics: true);
+    }
     if (deviceSecret == null) {
       currentKey.fillRange(0, currentKey.length, 0);
       throw const StrasseVaultException('Le secret système du coffre est absent.');
