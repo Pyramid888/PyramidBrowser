@@ -4,6 +4,7 @@ import WebKit
 
 struct EngineConfigSwift {
     var httpsOnly = true
+    var isolationMode = false
     var adblock = true
     var resistFingerprinting = true
     var textScale = 1.0
@@ -138,6 +139,38 @@ final class WebTab: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMessag
         }
     }
 
+    private func isPrivateNetworkHost(_ rawHost: String) -> Bool {
+        let host = rawHost.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "[]")).trimmingCharacters(in: CharacterSet(charactersIn: "."))
+        if host == "localhost" || host.hasSuffix(".localhost") ||
+            host.hasSuffix(".local") || host.hasSuffix(".lan") ||
+            host.hasSuffix(".internal") || host == "home.arpa" ||
+            host.hasSuffix(".home.arpa") || !host.contains(".") && !host.contains(":") {
+            return true
+        }
+
+        let parts = host.split(separator: ".", omittingEmptySubsequences: false)
+        if parts.count == 4, let values = parts.map({ Int($0) }).enumerated().reduce(into: [Int](), { result, item in
+            if (0...255).contains(item.element) { result.append(item.element) }
+        }) as [Int]?, values.count == 4 {
+            let a = values[0]
+            let b = values[1]
+            return a == 0 || a == 10 || a == 127 ||
+                (a == 169 && b == 254) ||
+                (a == 172 && (16...31).contains(b)) ||
+                (a == 192 && b == 168)
+        }
+
+        if host == "::1" || host == "::" || host.hasPrefix("fc") ||
+            host.hasPrefix("fd") || host.hasPrefix("fe80:") {
+            return true
+        }
+        if host.hasPrefix("::ffff:") {
+            let mapped = String(host.dropFirst(7))
+            return isPrivateNetworkHost(mapped)
+        }
+        return false
+    }
+
     // ------------------------------------------------------------------ navigation
     func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
                  preferences: WKWebpagePreferences, decisionHandler: @escaping (WKNavigationActionPolicy, WKWebpagePreferences) -> Void) {
@@ -171,6 +204,10 @@ final class WebTab: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMessag
         }
         let isMain = navigationAction.targetFrame?.isMainFrame ?? true
         let isHttpPage = scheme == "http" || scheme == "https"
+        if isHttpPage, let host = url.host, isPrivateNetworkHost(host) {
+            decisionHandler(.cancel, preferences)
+            return
+        }
         let isSafeInternalPage = scheme == "blob" ||
             (scheme == "about" && (!isMain || url.absoluteString.lowercased() == "about:blank"))
 
@@ -624,6 +661,7 @@ public class PyramidWebkitPlugin: NSObject, FlutterPlugin, FlutterStreamHandler 
     // ------------------------------------------------------------------ configuration / contenu utilisateur
     func applyConfig(_ a: [String: Any]) {
         cfg.httpsOnly = a["httpsOnly"] as? Bool ?? true
+        cfg.isolationMode = a["isolationMode"] as? Bool ?? false
         cfg.adblock = a["adblock"] as? Bool ?? true
         cfg.resistFingerprinting = a["resistFingerprinting"] as? Bool ?? true
         cfg.textScale = a["textScale"] as? Double ?? 1.0
@@ -663,12 +701,53 @@ public class PyramidWebkitPlugin: NSObject, FlutterPlugin, FlutterStreamHandler 
         for t in tabs.values { installUserContent(t) }
     }
 
+    static let isolationScript = """
+    (() => {
+      if (window.__strasseIsolationApplied) return;
+      Object.defineProperty(window, '__strasseIsolationApplied', { value: true });
+      const block = () => Promise.reject(new DOMException('Blocked by StrasseBrowser isolation mode', 'NotAllowedError'));
+      try {
+        const original = HTMLCanvasElement.prototype.getContext;
+        HTMLCanvasElement.prototype.getContext = function(type, ...args) {
+          const value = String(type || '').toLowerCase();
+          if (value === 'webgl' || value === 'webgl2' || value === 'experimental-webgl') return null;
+          return original.call(this, type, ...args);
+        };
+      } catch (_) {}
+      try {
+        Object.defineProperty(window, 'RTCPeerConnection', { configurable: false, value: undefined });
+        Object.defineProperty(window, 'webkitRTCPeerConnection', { configurable: false, value: undefined });
+      } catch (_) {}
+      try {
+        if (navigator.mediaDevices) {
+          navigator.mediaDevices.getUserMedia = block;
+          navigator.mediaDevices.getDisplayMedia = block;
+        }
+      } catch (_) {}
+      try {
+        for (const name of ['Accelerometer','Gyroscope','Magnetometer','AbsoluteOrientationSensor','RelativeOrientationSensor','AmbientLightSensor']) {
+          if (name in window) Object.defineProperty(window, name, { configurable: false, value: undefined });
+        }
+      } catch (_) {}
+    })();
+    """
+
     func installUserContent(_ tab: WebTab) {
         let uc = tab.webView.configuration.userContentController
         uc.removeAllUserScripts()
         uc.removeAllContentRuleLists()
         if cfg.resistFingerprinting, !cfg.fingerprintScript.isEmpty {
             uc.addUserScript(WKUserScript(source: cfg.fingerprintScript, injectionTime: .atDocumentStart, forMainFrameOnly: false))
+        }
+        if cfg.isolationMode {
+            uc.addUserScript(
+                WKUserScript(
+                    source: Self.isolationScript,
+                    injectionTime: .atDocumentStart,
+                    forMainFrameOnly: false,
+                    in: .page
+                )
+            )
         }
         if cfg.adblock {
             if !cfg.probeScript.isEmpty {

@@ -253,12 +253,20 @@ class StrasseEngine(private val activity: MainActivity, messenger: BinaryMesseng
                 permissions: Array<String>,
                 origins: Array<String>,
                 dataCollectionPermissions: Array<String>
-            ): GeckoResult<WebExtension.PermissionPromptResponse>? {
-                // Fail closed until StrasseBrowser has a per-permission consent screen.
-                notice("Extension refusée : StrasseBrowser exige une validation explicite de ses permissions.")
-                return GeckoResult.fromValue(
-                    WebExtension.PermissionPromptResponse(false, false, false)
+            ): GeckoResult<WebExtension.PermissionPromptResponse> {
+                val prompt = extensionPermissionPrompt(
+                    extension.id,
+                    permissions,
+                    origins,
+                    dataCollectionPermissions
                 )
+                val answer = GeckoResult<WebExtension.PermissionPromptResponse>()
+                prompt.then { allowed ->
+                    answer.complete(
+                        WebExtension.PermissionPromptResponse(allowed, allowed, allowed)
+                    )
+                }
+                return answer
             }
 
             override fun onOptionalPrompt(
@@ -267,7 +275,12 @@ class StrasseEngine(private val activity: MainActivity, messenger: BinaryMesseng
                 origins: Array<String>,
                 dataCollectionPermissions: Array<String>
             ): GeckoResult<AllowOrDeny> =
-                GeckoResult.fromValue(AllowOrDeny.DENY)
+                extensionOptionalPermissionPrompt(
+                    extension.id,
+                    permissions,
+                    origins,
+                    dataCollectionPermissions
+                )
 
             override fun onUpdatePrompt(
                 extension: WebExtension,
@@ -275,7 +288,12 @@ class StrasseEngine(private val activity: MainActivity, messenger: BinaryMesseng
                 newOrigins: Array<String>,
                 newDataCollectionPermissions: Array<String>
             ): GeckoResult<AllowOrDeny> =
-                GeckoResult.fromValue(AllowOrDeny.DENY)
+                extensionOptionalPermissionPrompt(
+                    extension.id,
+                    newPermissions,
+                    newOrigins,
+                    newDataCollectionPermissions
+                )
         }
         applyConfig(cfg)
         rt.webExtensionController.installBuiltIn("resource://android/assets/extensions/pyramid-shield/").done({ ext ->
@@ -321,6 +339,9 @@ class StrasseEngine(private val activity: MainActivity, messenger: BinaryMesseng
         GeckoPreferenceController.setGeckoPref("webgl.disabled", isolated, GeckoPreferenceController.PREF_BRANCH_USER)
         GeckoPreferenceController.setGeckoPref("media.peerconnection.enabled", !isolated, GeckoPreferenceController.PREF_BRANCH_USER)
         GeckoPreferenceController.setGeckoPref("device.sensors.enabled", !isolated, GeckoPreferenceController.PREF_BRANCH_USER)
+        GeckoPreferenceController.setGeckoPref("privacy.firstparty.isolate", true, GeckoPreferenceController.PREF_BRANCH_USER)
+        GeckoPreferenceController.setGeckoPref("privacy.partition.network_state", true, GeckoPreferenceController.PREF_BRANCH_USER)
+        GeckoPreferenceController.setGeckoPref("browser.display.use_document_fonts", !isolated, GeckoPreferenceController.PREF_BRANCH_USER)
         GeckoPreferenceController.setGeckoPref("dom.gamepad.enabled", !isolated, GeckoPreferenceController.PREF_BRANCH_USER)
         GeckoPreferenceController.setGeckoPref("toolkit.telemetry.enabled", false, GeckoPreferenceController.PREF_BRANCH_USER)
         GeckoPreferenceController.setGeckoPref("toolkit.telemetry.unified", false, GeckoPreferenceController.PREF_BRANCH_USER)
@@ -861,6 +882,82 @@ class StrasseEngine(private val activity: MainActivity, messenger: BinaryMesseng
                 result.success(out)
             }, { result.success(emptyList<Any>()) })
         }, { result.error("ext", it.message, null) })
+    }
+
+    private fun extensionPermissionMessage(
+        permissions: Array<String>,
+        origins: Array<String>,
+        dataCollectionPermissions: Array<String>
+    ): String = buildString {
+        if (permissions.isNotEmpty()) {
+            append("Permissions")
+            append("\\n")
+            permissions.distinct().sorted().forEach { append("• ").append(it).append("\\n") }
+            append("\\n")
+        }
+        if (origins.isNotEmpty()) {
+            append("Sites auxquels l’extension demande l’accès")
+            append("\\n")
+            origins.distinct().sorted().forEach { append("• ").append(it).append("\\n") }
+            append("\\n")
+        }
+        if (dataCollectionPermissions.isNotEmpty()) {
+            append("Utilisation des données")
+            append("\\n")
+            dataCollectionPermissions.distinct().sorted().forEach { append("• ").append(it).append("\\n") }
+            append("\\n")
+        }
+        if (permissions.isEmpty() && origins.isEmpty() && dataCollectionPermissions.isEmpty()) {
+            append("Cette extension ne déclare aucune permission supplémentaire.")
+        }
+    }
+
+    private fun extensionPermissionPrompt(
+        extensionId: String,
+        permissions: Array<String>,
+        origins: Array<String>,
+        dataCollectionPermissions: Array<String>
+    ): GeckoResult<Boolean> {
+        val result = GeckoResult<Boolean>()
+        val message = extensionPermissionMessage(permissions, origins, dataCollectionPermissions)
+        activity.runOnUiThread {
+            if (activity.isFinishing || activity.isDestroyed) {
+                result.complete(false)
+                return@runOnUiThread
+            }
+            AlertDialog.Builder(activity)
+                .setTitle("Autoriser l’extension ?")
+                .setMessage("$extensionId\\n\\n$message")
+                .setPositiveButton("Autoriser") { _, _ -> result.complete(true) }
+                .setNegativeButton("Refuser") { _, _ -> result.complete(false) }
+                .setOnCancelListener { result.complete(false) }
+                .show()
+        }
+        return result
+    }
+
+    private fun extensionOptionalPermissionPrompt(
+        extensionId: String,
+        permissions: Array<String>,
+        origins: Array<String>,
+        dataCollectionPermissions: Array<String>
+    ): GeckoResult<AllowOrDeny> {
+        val result = GeckoResult<AllowOrDeny>()
+        val message = extensionPermissionMessage(permissions, origins, dataCollectionPermissions)
+        activity.runOnUiThread {
+            if (activity.isFinishing || activity.isDestroyed) {
+                result.complete(AllowOrDeny.DENY)
+                return@runOnUiThread
+            }
+            AlertDialog.Builder(activity)
+                .setTitle("Nouvelles permissions : $extensionId")
+                .setMessage(message)
+                .setPositiveButton("Autoriser") { _, _ -> result.complete(AllowOrDeny.ALLOW) }
+                .setNegativeButton("Refuser") { _, _ -> result.complete(AllowOrDeny.DENY) }
+                .setOnCancelListener { result.complete(AllowOrDeny.DENY) }
+                .show()
+        }
+        return result
     }
 
     private fun extInstall(
