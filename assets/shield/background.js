@@ -53,13 +53,13 @@ function hostOf(u) {
 }
 
 function privateNetworkHost(rawHost) {
-  const host = String(rawHost || "").toLowerCase().replace(/^\\[|\\]$/g, "").replace(/\\.$/, "");
+  const host = String(rawHost || "").toLowerCase().replace(/^\[|\]$/g, "").replace(/\.$/, "");
   if (!host) return false;
   if (host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local") ||
       host.endsWith(".lan") || host.endsWith(".internal") || host.endsWith(".localdomain") ||
       host === "home.arpa" || host.endsWith(".home.arpa")) return true;
   const parts = host.split(".");
-  if (parts.length === 4 && parts.every((part) => /^\\d{1,3}$/.test(part) && Number(part) <= 255)) {
+  if (parts.length === 4 && parts.every((part) => /^\d{1,3}$/.test(part) && Number(part) <= 255)) {
     const a = Number(parts[0]), b = Number(parts[1]);
     return a === 0 || a === 10 || a === 127 ||
       (a === 169 && b === 254) ||

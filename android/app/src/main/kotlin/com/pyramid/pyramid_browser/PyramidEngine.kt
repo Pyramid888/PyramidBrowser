@@ -67,7 +67,7 @@ private fun <T> GeckoResult<T>.done(ok: (T?) -> Unit, err: (Throwable) -> Unit =
     )
 }
 
-class PyramidEngine(private val activity: MainActivity, messenger: BinaryMessenger) :
+class StrasseEngine(private val activity: MainActivity, messenger: BinaryMessenger) :
     MethodChannel.MethodCallHandler, EventChannel.StreamHandler {
 
     private val main = Handler(Looper.getMainLooper())

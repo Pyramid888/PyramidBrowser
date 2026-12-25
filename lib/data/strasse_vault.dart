@@ -312,7 +312,7 @@ class StrasseVault {
       }
 
       if (openedVersion == 1) {
-        deviceSecret = await KeyVault.readOrCreateVaultDeviceSecret();
+        deviceSecret = await KeyVault.readOrCreateVaultDeviceSecret(useBiometrics: useBiometrics);
         final migratedDocument = await _wrapMasterKeyDocument(
           Uint8List.fromList(clear),
           passphrase,
@@ -380,10 +380,14 @@ class StrasseVault {
     }
   }
 
-  static Future<void> changePassphrase(String currentPassphrase, String newPassphrase) async {
-    _validatePassphrase(newPassphrase);
-    if (!isUnlocked) await unlock(currentPassphrase);
+  static Future<void> changePassphrase(String currentPassphrase, String newPassphrase) =>
+      _serialize(() => _changePassphrase(currentPassphrase, newPassphrase));
 
+  static Future<void> _changePassphrase(String currentPassphrase, String newPassphrase) async {
+    _validatePassphrase(newPassphrase);
+    if (!isUnlocked) await _unlock(currentPassphrase);
+
+    final generation = _lockEpoch;
     final file = await _file();
     final currentKey = requireMasterKey();
     final useBiometrics = await biometricUnlockEnabled();
@@ -399,6 +403,9 @@ class StrasseVault {
         newPassphrase,
         deviceSecret,
       );
+      if (_lockEpoch != generation) {
+        throw const StrasseVaultException('Le changement de phrase secrète a été interrompu par un verrouillage.');
+      }
       await _writeVaultDocument(file, document);
     } finally {
       currentKey.fillRange(0, currentKey.length, 0);

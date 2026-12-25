@@ -97,3 +97,20 @@ ThemeData withAccent(ThemeData base, Brightness b, int? seed, {bool amoled = fal
   }
   return t;
 }
+
+class PyramidColors {
+  static const blue = StrasseColors.blue;
+  static const mobileBgLight = StrasseColors.mobileBgLight;
+  static const mobileBgDark = StrasseColors.mobileBgDark;
+  static const secretBg = StrasseColors.secretBg;
+  static const secretAccent = StrasseColors.secretAccent;
+  static const secretSurface = StrasseColors.secretSurface;
+  static const violet = StrasseColors.violet;
+  static const violetDeep = StrasseColors.violetDeep;
+  static const toolbarLight = StrasseColors.toolbarLight;
+  static const stripLight = StrasseColors.stripLight;
+  static const toolbarDark = StrasseColors.toolbarDark;
+  static const stripDark = StrasseColors.stripDark;
+  static const pink = StrasseColors.pink;
+  static const orange = StrasseColors.orange;
+}

@@ -8,7 +8,7 @@ import io.flutter.embedding.engine.FlutterEngine
 
 /** FlutterFragmentActivity est exigé par local_auth (BiometricPrompt). */
 class MainActivity : FlutterFragmentActivity() {
-    var engine: PyramidEngine? = null
+    var engine: StrasseEngine? = null
         private set
 
     private var permissionCallback: ((Boolean) -> Unit)? = null
@@ -16,7 +16,7 @@ class MainActivity : FlutterFragmentActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
-        val e = PyramidEngine(this, flutterEngine.dartExecutor.binaryMessenger)
+        val e = StrasseEngine(this, flutterEngine.dartExecutor.binaryMessenger)
         engine = e
         val registry = flutterEngine.platformViewsController.registry
         registry.registerViewFactory("pyramid/engine_view", TabViewFactory(e))

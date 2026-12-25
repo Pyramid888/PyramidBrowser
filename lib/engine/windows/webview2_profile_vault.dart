@@ -87,7 +87,7 @@ class WebView2ProfileVault {
     await profileDirectory.create(recursive: true);
     for (final entry in archive) {
       if (!entry.isFile) continue;
-      final name = entry.name.replaceAll('\\\\', '/');
+      final name = entry.name.replaceAll('\\', '/');
       if (name.startsWith('/') || name.split('/').contains('..')) {
         throw const FormatException('Le coffre WebView2 contient un chemin non valide.');
       }
