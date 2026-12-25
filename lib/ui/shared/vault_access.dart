@@ -120,7 +120,7 @@ class _VaultAccessPromptState extends State<_VaultAccessPrompt> {
     final colors = Theme.of(context).colorScheme;
     return AlertDialog(
       icon: Icon(
-        Icons.shield_lock_rounded,
+        Icons.shield_rounded,
         size: 38,
         color: colors.primary,
       ),
