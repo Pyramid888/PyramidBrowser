@@ -129,19 +129,22 @@ class AppDatabase extends _$AppDatabase {
   final File sealedDatabaseFile;
   final String profileId;
   bool _databaseClosed = false;
+  final bool _sealOnClose;
 
-  AppDatabase(super.e, this.databaseFile, this.sealedDatabaseFile, this.profileId);
+  AppDatabase(super.e, this.databaseFile, this.sealedDatabaseFile, this.profileId, {bool sealOnClose = true}) : _sealOnClose = sealOnClose;
 
   Future<void> closeAndSeal() async {
     if (!_databaseClosed) {
       await close();
       _databaseClosed = true;
     }
-    await StrasseVault.sealFile(
-      clearFile: databaseFile,
-      sealedFile: sealedDatabaseFile,
-      purpose: 'drift-database-$profileId',
-    );
+    if (_sealOnClose) {
+      await StrasseVault.sealFile(
+        clearFile: databaseFile,
+        sealedFile: sealedDatabaseFile,
+        purpose: 'drift-database-$profileId',
+      );
+    }
   }
 
   @override
@@ -219,6 +222,7 @@ class AppDatabase extends _$AppDatabase {
     }
   }
 
+
   static Future<AppDatabase> open(Uint8List key, {String profile = 'default'}) async {
     final dir = await getApplicationSupportDirectory();
     await dir.create(recursive: true);
@@ -230,6 +234,58 @@ class AppDatabase extends _$AppDatabase {
       clearFile: file,
       purpose: 'drift-database-$profile',
     );
+    return _openDatabaseFile(
+      key,
+      file: file,
+      sealedFile: sealedFile,
+      profile: profile,
+      sealOnClose: true,
+    );
+  }
+
+  static Future<AppDatabase> openStandard(Uint8List key, {String profile = 'default'}) async {
+    final dir = await getApplicationSupportDirectory();
+    await dir.create(recursive: true);
+    await StrasseVault.protectPath(dir.path);
+    final safeProfile = p.basename(profile.replaceAll(RegExp(r'[^A-Za-z0-9._-]'), '_'));
+    final file = File(p.join(dir.path, 'strasse-browser-$safeProfile.db'));
+    return _openDatabaseFile(
+      key,
+      file: file,
+      sealedFile: File('${file.path}.unused'),
+      profile: 'standard-$safeProfile',
+      sealOnClose: false,
+    );
+  }
+
+  static Future<AppDatabase> openVault(Uint8List key, {String profile = 'default'}) async {
+    final dir = await getApplicationSupportDirectory();
+    await dir.create(recursive: true);
+    await StrasseVault.protectPath(dir.path);
+    final safeProfile = p.basename(profile.replaceAll(RegExp(r'[^A-Za-z0-9._-]'), '_'));
+    final file = File(p.join(dir.path, 'strasse-vault-$safeProfile.db'));
+    final sealedFile = File('${file.path}.pvlt');
+    await StrasseVault.restoreFile(
+      sealedFile: sealedFile,
+      clearFile: file,
+      purpose: 'drift-database-vault-$safeProfile',
+    );
+    return _openDatabaseFile(
+      key,
+      file: file,
+      sealedFile: sealedFile,
+      profile: 'vault-$safeProfile',
+      sealOnClose: true,
+    );
+  }
+
+  static Future<AppDatabase> _openDatabaseFile(
+    Uint8List key, {
+    required File file,
+    required File sealedFile,
+    required String profile,
+    required bool sealOnClose,
+  }) async {
     final hex = KeyVault.hex(key);
     if (Platform.isWindows) {
       await _migratePlaintextDatabase(file, key);
@@ -254,6 +310,5 @@ class AppDatabase extends _$AppDatabase {
         rawDb.execute('PRAGMA temp_store = MEMORY;');
       },
     );
-    return AppDatabase(executor, file, sealedFile, profile);
+    return AppDatabase(executor, file, sealedFile, profile, sealOnClose: sealOnClose);
   }
-}
