@@ -191,6 +191,9 @@ class BrowserNotifier extends StateNotifier<BrowserState> {
     bool appMode = false,
     String? groupId,
   }) async {
+    if (secret && !ref.read(servicesProvider).vaultUnlocked) {
+      throw StateError('StrasseVault doit être déverrouillé avant l’ouverture d’un onglet privé.');
+    }
     final id = _uuid.v4();
     final settings = ref.read(settingsProvider);
     final isUrl = url != null && url.isNotEmpty && url != kHomeUrl;
@@ -333,7 +336,44 @@ class BrowserNotifier extends StateNotifier<BrowserState> {
     await openTab(url: t.showHome ? null : t.url, secret: t.isSecret, containerId: t.containerId, groupId: t.groupId);
   }
 
+  Future<void> lockSecretTabs() async {
+    final secretIds = state.tabs.where((tab) => tab.isSecret).map((tab) => tab.id).toList();
+    for (final id in secretIds) {
+      final current = _tab(id);
+      if (current != null) {
+        final updated = state.copyWith(
+          tabs: state.tabs.where((tab) => tab.id != id).toList(),
+          groups: state.groups.where((group) => state.tabs.any((tab) => tab.id != id && tab.groupId == group.id)).toList(),
+          secretView: false,
+        );
+        state = updated;
+        if (!current.sleeping) await _engine.closeTab(id);
+      }
+    }
+
+    if (secretIds.isNotEmpty) {
+      await _engine.clearSecretData();
+      final standardTabs = state.tabs.where((tab) => !tab.isSecret).toList();
+      if (standardTabs.isEmpty) {
+        state = state.copyWith(secretView: false);
+        await openTab();
+      } else {
+        state = state.copyWith(secretView: false);
+        if (state.active == null || state.active!.isSecret) {
+          await selectTab(standardTabs.last.id);
+        } else {
+          _scheduleSave();
+        }
+      }
+    }
+    ref.read(secretUnlockedProvider.notifier).state = false;
+    await ref.read(servicesProvider).lockVault();
+  }
+
   Future<void> setSecretView(bool secret) async {
+    if (secret && !ref.read(servicesProvider).vaultUnlocked) {
+      throw StateError('Déverrouillez StrasseVault avant d’ouvrir son espace privé.');
+    }
     final list = state.tabs.where((t) => t.isSecret == secret).toList();
     if (list.isEmpty) {
       state = state.copyWith(secretView: secret);
@@ -604,8 +644,18 @@ class BrowserNotifier extends StateNotifier<BrowserState> {
           state = state.copyWith(tabs: [...state.tabs, TabState(id: e.tabId, url: e.url, showHome: false)], activeId: e.tabId, secretView: false);
         }
       case DownloadRequested():
-        unawaited(ref.read(downloadsProvider.notifier).enqueue(e.url, fileName: e.fileName));
-        ref.read(toastProvider.notifier).state = 'Téléchargement démarré';
+        final sourceTab = e.tabId == null ? state.active : _tab(e.tabId!);
+        if (sourceTab?.isSecret == true) {
+          if (ref.read(servicesProvider).vaultUnlocked) {
+            unawaited(ref.read(vaultDownloadsProvider.notifier).enqueue(e.url, fileName: e.fileName));
+            ref.read(toastProvider.notifier).state = 'Téléchargement scellé démarré';
+          } else {
+            ref.read(toastProvider.notifier).state = 'Déverrouillez StrasseVault pour télécharger dans cet espace.';
+          }
+        } else {
+          unawaited(ref.read(downloadsProvider.notifier).enqueue(e.url, fileName: e.fileName));
+          ref.read(toastProvider.notifier).state = 'Téléchargement démarré';
+        }
       case TrackersBlocked():
         _onBlocked(e);
       case FindChanged():
@@ -679,7 +729,7 @@ class BrowserNotifier extends StateNotifier<BrowserState> {
       if (t.muted) await tools.setMuted(t.id, true);
       if (t.darkMode || s.forceDark) await _engine.setDarkMode(t.id, true);
       if (t.id != state.activeId) return;
-      if (!t.isSecret && s.b('autofillOffer', true) && await tools.hasLogin(t.id)) {
+      if (!t.isSecret && ref.read(servicesProvider).vaultUnlocked && s.b('autofillOffer', true) && await tools.hasLogin(t.id)) {
         final saved = await ref.read(passwordRepoProvider).forSite(Uri.parse(t.url).origin);
         if (saved.isNotEmpty) ref.read(bannerProvider.notifier).state = PageBanner('autofill', t.id, '${saved.length}');
       }

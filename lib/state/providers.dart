@@ -59,6 +59,16 @@ final translatorProvider = Provider<Translator>((ref) {
 
 final toastProvider = StateProvider<String?>((ref) => null);
 final secretUnlockedProvider = StateProvider<bool>((ref) => false);
+final vaultBookmarksProvider = FutureProvider.autoDispose<List<BookmarkItem>>((ref) {
+  ref.watch(secretUnlockedProvider);
+  return ref.read(servicesProvider).secretBookmarks.all();
+});
+
+final vaultDownloadsProvider = StateNotifierProvider<DownloadsNotifier, List<DownloadItem>>((ref) {
+  ref.watch(secretUnlockedProvider);
+  return ref.read(servicesProvider).vaultDownloads;
+});
+
 final contextMenuProvider = StateProvider<ContextMenuRequested?>((ref) => null);
 final fullscreenProvider = StateProvider<bool>((ref) => false);
 
