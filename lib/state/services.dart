@@ -389,7 +389,9 @@ class AppServices {
     }
 
     if (migrated) {
-      await KeyVault.eraseLegacyMasterKey();
+      // The old key is retained while other profiles may still have a legacy
+      // database. It stays in OS-protected storage and is removed only after a
+      // future migration verifies every remaining profile.
       await KeyVault.markDataSplitMigrationComplete();
     }
   }
