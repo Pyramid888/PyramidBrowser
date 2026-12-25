@@ -526,7 +526,7 @@ class StrasseVault {
     // Si les deux versions existent, la version claire est la dernière écriture
     // possible après un arrêt brutal et remplace donc l'ancien coffre.
     if (await clearFile.exists()) {
-      await sealFile(clearFile: clearFile, sealedFile: sealedFile, purpose: purpose);
+      await sealFile(clearFile: clearFile, sealedFile: sealedFile, purpose: purpose, rootKeyOverride: rootKeyOverride);
     }
     if (!await sealedFile.exists()) return;
 

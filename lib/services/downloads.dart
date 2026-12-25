@@ -7,7 +7,7 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import '../core/utils.dart';
 import '../data/models.dart';
-import '../data/pyramid_vault.dart';
+import '../data/strasse_vault.dart';
 import '../data/repositories.dart';
 
 class _Job {
@@ -30,8 +30,9 @@ class DownloadsNotifier extends StateNotifier<List<DownloadItem>> {
   final Map<int, _Job> _jobs = {};
   final Map<int, Future<void>> _running = {};
   bool _locking = false;
+  final bool secureVault;
 
-  DownloadsNotifier(this.repo, this.profileId) : super(const []);
+  DownloadsNotifier(this.repo, this.profileId, {this.secureVault = false}) : super(const []);
 
   String _purpose(int id, {bool partial = false}) =>
       'download-$profileId-$id${partial ? '-part' : ''}';
@@ -52,7 +53,7 @@ class DownloadsNotifier extends StateNotifier<List<DownloadItem>> {
       final name = p.basename(path);
 
       if (name.endsWith('.restore.tmp')) {
-        await PyramidVault.eraseTemporaryFile(entity);
+        await StrasseVault.eraseTemporaryFile(entity);
         continue;
       }
       if (name.endsWith('.pvlt.tmp')) {
@@ -117,7 +118,7 @@ class DownloadsNotifier extends StateNotifier<List<DownloadItem>> {
             : item,
       );
     }
-    await _sealUntrackedFiles(directory, restored);
+    if (secureVault) await _sealUntrackedFiles(directory, restored);
     state = restored;
   }
 
@@ -358,7 +359,7 @@ class DownloadsNotifier extends StateNotifier<List<DownloadItem>> {
     try {
       for (final job in _jobs.values) {
         job.userStopped = false;
-        job.token?.cancel('PyramidVault lock');
+        job.token?.cancel('StrasseVault lock');
       }
 
       final active = _running.values.toList();
@@ -370,28 +371,39 @@ class DownloadsNotifier extends StateNotifier<List<DownloadItem>> {
         }));
       }
 
-      for (final item in state) {
-        final mainFile = File(item.savePath);
-        final partFile = File('${item.savePath}.part');
-        if (await mainFile.exists()) {
-          await PyramidVault.sealFile(
-            clearFile: mainFile,
-            sealedFile: File('${item.savePath}.pvlt'),
-            purpose: _purpose(item.id),
-          );
+      if (secureVault) {
+        for (final item in state) {
+          final mainFile = File(item.savePath);
+          final partFile = File('${item.savePath}.part');
+          if (await mainFile.exists()) {
+            await StrasseVault.sealFile(
+              clearFile: mainFile,
+              sealedFile: File('${item.savePath}.pvlt'),
+              purpose: _purpose(item.id),
+            );
+          }
+          if (await partFile.exists()) {
+            await StrasseVault.sealFile(
+              clearFile: partFile,
+              sealedFile: File('${item.savePath}.part.pvlt'),
+              purpose: _purpose(item.id, partial: true),
+            );
+          }
         }
-        if (await partFile.exists()) {
-          await PyramidVault.sealFile(
-            clearFile: partFile,
-            sealedFile: File('${item.savePath}.part.pvlt'),
-            purpose: _purpose(item.id, partial: true),
-          );
-        }
-      }
 
-      final directory = await _saveDir();
-      await _sealUntrackedFiles(directory, const <DownloadItem>[]);
-      state = const [];
+        final directory = await _saveDir();
+        await _sealUntrackedFiles(directory, const <DownloadItem>[]);
+      }
+      state = [
+        for (final item in state)
+          if (item.status == DownloadStatus.running || item.status == DownloadStatus.queued)
+            item.copyWith(status: DownloadStatus.paused, speed: 0, eta: null)
+          else
+            item
+      ];
+      for (final item in state) {
+        await repo.save(item);
+      }
     } catch (_) {
       _locking = false;
       rethrow;
