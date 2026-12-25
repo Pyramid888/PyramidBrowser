@@ -10,6 +10,7 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
 import '../../data/strasse_vault.dart';
+import '../../data/cipher.dart';
 import '../../data/models.dart';
 import '../../services/scripts.dart';
 import '../browser_engine_controller.dart';
@@ -109,7 +110,7 @@ class WebView2WindowsEngine implements BrowserEngineController {
     _profileVault = WebView2ProfileVault(
       profileDirectory: Directory(p.join(support.path, 'webview2-profile')),
       vaultFile: File(p.join(support.path, 'webview2-profile.pvlt')),
-      masterKey: StrasseVault.requireMasterKey(),
+      masterKey: await KeyVault.readOrCreateBrowserMasterKey(),
     );
     await _profileVault!.restore();
 
@@ -117,13 +118,20 @@ class WebView2WindowsEngine implements BrowserEngineController {
     if (await _privateRoot!.exists()) await _privateRoot!.delete(recursive: true);
     await _privateRoot!.create(recursive: true);
 
-    _environment = await _createEnvironment(_profileVault!.profileDirectory.path);
+    _environment = await _createEnvironment(
+      _profileVault!.profileDirectory.path,
+      isolationMode: config.isolationMode,
+    );
     _defaultUserAgent = await InAppWebViewController.getDefaultUserAgent();
     _initialized = true;
     _events.add(EngineNotice('WebView2 $version prêt · profil StrasseBrowser isolé.'));
   }
 
-  Future<WebViewEnvironment> _createEnvironment(String userDataFolder, {bool extensionsEnabled = true}) async {
+  Future<WebViewEnvironment> _createEnvironment(
+    String userDataFolder, {
+    bool extensionsEnabled = true,
+    bool isolationMode = false,
+  }) async {
     await Directory(userDataFolder).create(recursive: true);
     return WebViewEnvironment.create(
       settings: WebViewEnvironmentSettings(
@@ -136,6 +144,10 @@ class WebView2WindowsEngine implements BrowserEngineController {
         additionalBrowserArguments: [
           '--disable-sync',
           '--no-first-run',
+          if (isolationMode) '--js-flags=--jitless',
+          if (isolationMode) '--disable-webgl',
+          if (isolationMode) '--disable-remote-fonts',
+          if (isolationMode) '--force-webrtc-ip-handling-policy=disable_non_proxied_udp',
         ].join(' '),
       ),
     );
@@ -154,7 +166,7 @@ class WebView2WindowsEngine implements BrowserEngineController {
     final vault = WebView2ProfileVault(
       profileDirectory: profileDirectory,
       vaultFile: File(p.join(root.path, '$directoryName.pvlt')),
-      masterKey: StrasseVault.requireMasterKey(),
+      masterKey: await KeyVault.readOrCreateBrowserMasterKey(),
     );
     await vault.restore();
 
@@ -186,7 +198,11 @@ class WebView2WindowsEngine implements BrowserEngineController {
     if (secret) {
       privateDirectory = Directory(p.join(_privateRoot!.path, 'tab-$id'));
       await privateDirectory.create(recursive: true);
-      privateEnvironment = await _createEnvironment(privateDirectory.path, extensionsEnabled: false);
+      privateEnvironment = await _createEnvironment(
+        privateDirectory.path,
+        extensionsEnabled: false,
+        isolationMode: true,
+      );
     }
     final tabEnvironment = privateEnvironment ?? await _environmentFor(containerId);
     _tabs[id] = _WebView2Tab(
@@ -483,6 +499,9 @@ class WebView2WindowsEngine implements BrowserEngineController {
     final config = _config;
     if (config == null) return;
     try {
+      if (config.isolationMode) {
+        await c.evaluateJavascript(source: _isolationPageScript);
+      }
       if (config.fingerprintScript.isNotEmpty) await c.evaluateJavascript(source: config.fingerprintScript);
       if (config.textScale != 1.0) {
         final scale = config.textScale.clamp(0.7, 1.8);
@@ -492,6 +511,41 @@ class WebView2WindowsEngine implements BrowserEngineController {
       }
     } catch (_) {}
   }
+
+  static const String _isolationPageScript = r'''
+    (() => {
+      if (window.__strasseIsolationApplied) return;
+      Object.defineProperty(window, '__strasseIsolationApplied', { value: true });
+      const block = () => { throw new DOMException('Blocked by StrasseBrowser isolation mode', 'NotAllowedError'); };
+      try {
+        const original = HTMLCanvasElement.prototype.getContext;
+        HTMLCanvasElement.prototype.getContext = function(type, ...args) {
+          const value = String(type || '').toLowerCase();
+          if (value === 'webgl' || value === 'webgl2' || value === 'experimental-webgl') return null;
+          return original.call(this, type, ...args);
+        };
+      } catch (_) {}
+      try {
+        if (window.RTCPeerConnection) {
+          Object.defineProperty(window, 'RTCPeerConnection', { configurable: false, value: undefined });
+        }
+        if (window.webkitRTCPeerConnection) {
+          Object.defineProperty(window, 'webkitRTCPeerConnection', { configurable: false, value: undefined });
+        }
+      } catch (_) {}
+      try {
+        if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+          navigator.mediaDevices.getUserMedia = block;
+          navigator.mediaDevices.getDisplayMedia = block;
+        }
+      } catch (_) {}
+      try {
+        for (const name of ['Accelerometer','Gyroscope','Magnetometer','AbsoluteOrientationSensor','RelativeOrientationSensor','AmbientLightSensor']) {
+          if (name in window) Object.defineProperty(window, name, { configurable: false, value: undefined });
+        }
+      } catch (_) {}
+    })();
+  ''';
 
   Future<void> _refreshTab(_WebView2Tab tab) async {
     final c = tab.controller;
@@ -553,12 +607,14 @@ class WebView2WindowsEngine implements BrowserEngineController {
     if (uri == null || uri.host.isEmpty) return null;
     final host = uri.host.toLowerCase();
     final isLocalDestination = isPrivateNetworkHost(host);
+    final isIsolationFont = _config?.isolationMode == true &&
+        request.resourceType == WebResourceType.FONT;
     final isPrivacyHost = _privacyBlockedHosts.any((domain) => host == domain || host.endsWith('.$domain'));
     final rules = _config?.adblock == true ? _config?.rules : null;
     final isRuleHost = rules?.domains.any((domain) => host == domain || host.endsWith('.$domain')) ?? false;
     final fullUrl = uri.toString().toLowerCase();
     final isRulePattern = rules?.patterns.any((pattern) => fullUrl.contains(pattern.toLowerCase())) ?? false;
-    if (!isLocalDestination && !isPrivacyHost && !isRuleHost && !isRulePattern) return null;
+    if (!isLocalDestination && !isIsolationFont && !isPrivacyHost && !isRuleHost && !isRulePattern) return null;
     if (_blockedNoticeHost != host) {
       _blockedNoticeHost = host;
       _events.add(TrackersBlocked(tabId: tab.id, originHost: host, count: 1));
