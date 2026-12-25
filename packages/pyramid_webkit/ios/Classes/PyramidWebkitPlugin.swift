@@ -675,21 +675,57 @@ public class PyramidWebkitPlugin: NSObject, FlutterPlugin, FlutterStreamHandler 
     }
 
     func compileShield(_ done: @escaping () -> Void) {
-        guard cfg.adblock, !cfg.webkitRules.isEmpty else {
+        var rules: [[String: Any]] = []
+        if cfg.adblock, !cfg.webkitRules.isEmpty,
+           let data = cfg.webkitRules.data(using: .utf8),
+           let decoded = try? JSONSerialization.jsonObject(with: data),
+           let adblockRules = decoded as? [[String: Any]] {
+            rules.append(contentsOf: adblockRules)
+        }
+
+        let localAddressPattern = #"^https?://(localhost|[^/]+\\.localhost|[^/]+\\.local|[^/]+\\.lan|[^/]+\\.internal|home\\.arpa|[^/]+\\.home\\.arpa|127\\.[0-9]{1,3}\\.[0-9]{1,3}\\.[0-9]{1,3}|10\\.[0-9]{1,3}\\.[0-9]{1,3}\\.[0-9]{1,3}|172\\.(1[6-9]|2[0-9]|3[01])\\.[0-9]{1,3}\\.[0-9]{1,3}|192\\.168\\.[0-9]{1,3}\\.[0-9]{1,3}|169\\.254\\.[0-9]{1,3}\\.[0-9]{1,3}|\\[?(::1|::ffff:[0-9a-fA-F:.]+|fc[0-9a-fA-F:]+|fd[0-9a-fA-F:]+|fe80:[0-9a-fA-F:]+)\\]?)[:/]"#
+        rules.append([
+            "trigger": [
+                "url-filter": localAddressPattern,
+                "load-type": ["third-party", "first-party"]
+            ],
+            "action": ["type": "block"]
+        ])
+
+        if cfg.isolationMode {
+            rules.append([
+                "trigger": [
+                    "url-filter": ".*",
+                    "resource-type": ["font"]
+                ],
+                "action": ["type": "block"]
+            ])
+        }
+
+        guard !rules.isEmpty,
+              let encoded = try? JSONSerialization.data(withJSONObject: rules),
+              let encodedString = String(data: encoded, encoding: .utf8) else {
             shieldList = nil
             shieldKey = ""
             done()
             return
         }
-        let key = "\(cfg.webkitRules.count)-\(cfg.webkitRules.hashValue)"
+
+        let key = "\(encodedString.count)-\(encodedString.hashValue)"
         if key == shieldKey, shieldList != nil { done(); return }
-        WKContentRuleListStore.default().compileContentRuleList(forIdentifier: "pyramid-shield", encodedContentRuleList: cfg.webkitRules) { list, error in
+        WKContentRuleListStore.default().compileContentRuleList(
+            forIdentifier: "strasse-browser-security",
+            encodedContentRuleList: encodedString
+        ) { list, error in
             DispatchQueue.main.async {
                 if let list = list {
                     self.shieldList = list
                     self.shieldKey = key
                 } else {
-                    self.emit(["type": "notice", "message": "Règles de blocage non compilées : \(error?.localizedDescription ?? "")"])
+                    self.emit([
+                        "type": "notice",
+                        "message": "Règles de sécurité WebKit non compilées : \(error?.localizedDescription ?? "")"
+                    ])
                 }
                 done()
             }
