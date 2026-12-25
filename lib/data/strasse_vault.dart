@@ -179,6 +179,16 @@ class StrasseVault {
       throw const StrasseVaultException('Aucune authentification biométrique ou Windows Hello disponible.');
     }
     await KeyVault.setBiometricUnlockEnabled(enabled);
+    if (enabled && isUnlocked) {
+      final key = requireMasterKey();
+      try {
+        await KeyVault.storeVaultQuickUnlockKey(key);
+      } finally {
+        key.fillRange(0, key.length, 0);
+      }
+    } else if (!enabled) {
+      await KeyVault.deleteVaultQuickUnlockKey();
+    }
   }
 
   static Future<void> _authenticateForUnlock() async {
@@ -212,10 +222,8 @@ class StrasseVault {
       throw const StrasseVaultException('Un coffre StrasseVault existe déjà. Déverrouillez-le plutôt que de le remplacer.');
     }
 
-    // Cette clé existante protège déjà les bases des anciennes versions.
-    // Elle est migrée dans le coffre ; le second secret est indépendant et
-    // reste dans le stockage natif sécurisé.
-    final masterKey = await KeyVault.readLegacyOrCreateMasterKey();
+    // La clé maître du coffre est indépendante de la clé quotidienne du navigateur.
+    final masterKey = _randomBytes(_keyLength);
     final useBiometrics = await KeyVault.biometricUnlockEnabled();
     final deviceSecret = await KeyVault.readOrCreateVaultDeviceSecret(useBiometrics: useBiometrics);
     try {
@@ -335,6 +343,27 @@ class StrasseVault {
       deviceSecret?.fillRange(0, deviceSecret.length, 0);
       clear?.fillRange(0, clear.length, 0);
     }
+  }
+
+  static Future<void> unlockWithBiometrics() =>
+      _serialize(_unlockWithBiometrics);
+
+  static Future<void> _unlockWithBiometrics() async {
+    await lock();
+    if (!await biometricUnlockEnabled()) {
+      throw const StrasseVaultException('Le déverrouillage biométrique n’est pas activé.');
+    }
+    if (Platform.isWindows) {
+      await _authenticateForUnlock();
+    }
+    final key = await KeyVault.readVaultQuickUnlockKey(
+      biometric: !Platform.isWindows,
+    );
+    if (key == null) {
+      throw const StrasseVaultException('Aucune clé biométrique StrasseVault n’est enregistrée sur cet appareil.');
+    }
+    _masterKey = Uint8List.fromList(key);
+    key.fillRange(0, key.length, 0);
   }
 
   static Uint8List requireMasterKey() {
