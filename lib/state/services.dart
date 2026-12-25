@@ -163,7 +163,7 @@ class AppServices {
 
   static Future<AppServices> _build(
     String profile,
-    BrowserEngineController engine,
+    BrowserEngine engine,
     AdblockEngine adblock,
     SharedPreferences rawPrefs,
     SharedPreferences prefs,
@@ -580,9 +580,9 @@ class AppServices {
     await StrasseVault.lock();
   }
 
-  static Future<void> switchProfile(String profile) async {
+  static Future<AppServices> switchProfile(String profile) async {
     final old = instance;
-    if (profile == old.profileId) return;
+    if (profile == old.profileId) return old;
     await old.lockVault();
     await old.downloads.lockAndSeal();
 
@@ -618,6 +618,7 @@ class AppServices {
     final active = instance;
     final activeSettings = _readSettings(active.prefs, active.cipher, active.profileId);
     await I18n.load(I18n.resolve(activeSettings.str('uiLang', 'system'), _systemLang()));
+    return active;
   }
 
   static Future<void> shutdown() async {
