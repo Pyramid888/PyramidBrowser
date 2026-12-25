@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'dart:io';
+import 'dart:typed_data';
 import 'dart:ui' show PlatformDispatcher;
 
 import 'package:drift/drift.dart' show InsertMode, Value;
@@ -163,7 +165,7 @@ class AppServices {
 
   static Future<AppServices> _build(
     String profile,
-    BrowserEngine engine,
+    BrowserEngineController engine,
     AdblockEngine adblock,
     SharedPreferences rawPrefs,
     SharedPreferences prefs,

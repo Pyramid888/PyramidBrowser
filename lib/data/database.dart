@@ -340,3 +340,4 @@ class AppDatabase extends _$AppDatabase {
     );
     return AppDatabase(executor, file, sealedFile, profile, sealOnClose: sealOnClose);
   }
+}
