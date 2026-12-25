@@ -20,7 +20,7 @@ class TabsManagerPage extends ConsumerStatefulWidget {
 
 class _TabsManagerPageState extends ConsumerState<TabsManagerPage> {
   late bool _secret = ref.read(browserProvider).secretView;
-  bool _list = false;
+
 
   Future<void> _switch(bool secret) async {
     if (secret == _secret) return;
@@ -42,6 +42,7 @@ class _TabsManagerPageState extends ConsumerState<TabsManagerPage> {
     final st = ref.watch(browserProvider);
     final nb = ref.read(browserProvider.notifier);
     final tabs = st.tabs.where((t) => t.isSecret == _secret).toList();
+    final viewMode = ref.watch(settingsProvider).i('tabsViewMode', 0).clamp(0, 2);
     final theme = _secret ? mobileTheme(Brightness.dark, secret: true) : Theme.of(context);
     final cs = theme.colorScheme;
 
@@ -62,7 +63,7 @@ class _TabsManagerPageState extends ConsumerState<TabsManagerPage> {
       ));
     }
 
-    if (!_list) {
+    if (viewMode == 0) {
       addGrid(tabs.where((t) => t.pinned).toList());
       for (final g in st.groups) {
         final members = tabs.where((t) => t.groupId == g.id && !t.pinned).toList();
@@ -114,7 +115,9 @@ class _TabsManagerPageState extends ConsumerState<TabsManagerPage> {
         appBar: AppBar(
           title: const Text('Onglets'),
           actions: [
-            IconButton(tooltip: 'Affichage', icon: Icon(_list ? Icons.grid_view_rounded : Icons.view_list_rounded), onPressed: () => setState(() => _list = !_list)),
+            IconButton(tooltip: 'Vue grille', color: viewMode == 0 ? cs.primary : null, icon: const Icon(Icons.grid_view_rounded), onPressed: () => ref.read(settingsProvider.notifier).put('tabsViewMode', 0)),
+            IconButton(tooltip: 'Vue liste', color: viewMode == 1 ? cs.primary : null, icon: const Icon(Icons.view_list_rounded), onPressed: () => ref.read(settingsProvider.notifier).put('tabsViewMode', 1)),
+            IconButton(tooltip: 'Vue pile', color: viewMode == 2 ? cs.primary : null, icon: const Icon(Icons.stacked_bar_chart_rounded), onPressed: () => ref.read(settingsProvider.notifier).put('tabsViewMode', 2)),
             PopupMenuButton<String>(
               onSelected: (v) async {
                 if (v == 'closeAll') {
@@ -134,7 +137,7 @@ class _TabsManagerPageState extends ConsumerState<TabsManagerPage> {
         ),
         body: tabs.isEmpty
             ? Center(child: Text(_secret ? 'Aucun onglet secret' : 'Aucun onglet'))
-            : (_list
+            : (viewMode == 1
                 ? ReorderableListView.builder(
                     padding: const EdgeInsets.fromLTRB(8, 4, 8, 110),
                     itemCount: tabs.length,
@@ -163,7 +166,37 @@ class _TabsManagerPageState extends ConsumerState<TabsManagerPage> {
                       );
                     },
                   )
-                : CustomScrollView(slivers: slivers)),
+                : (viewMode == 2
+                    ? ListView.builder(
+                        padding: const EdgeInsets.fromLTRB(12, 12, 12, 110),
+                        itemCount: tabs.length,
+                        itemBuilder: (_, i) {
+                          final depth = (tabs.length - i - 1).clamp(0, 6);
+                          final item = tabs[i];
+                          return Padding(
+                            key: ValueKey('stack-${item.id}'),
+                            padding: EdgeInsets.fromLTRB(depth * 2.0, 0, depth * 2.0, 9),
+                            child: Transform(
+                              alignment: Alignment.center,
+                              transform: Matrix4.identity()
+                                ..setEntry(3, 2, 0.001)
+                                ..rotateX(depth * 0.004),
+                              child: SizedBox(
+                                height: 154,
+                                child: _TabCard(
+                                  tab: item,
+                                  selected: item.id == st.activeId,
+                                  onTap: () => open(item),
+                                  onClose: () => nb.closeTab(item.id),
+                                  onLong: () => showTabMenu(context, ref, item),
+                                ),
+                              ),
+                            ),
+                          );
+                        },
+                      )
+                    : CustomScrollView(slivers: slivers))),
+
         floatingActionButtonLocation: FloatingActionButtonLocation.centerFloat,
         floatingActionButton: Row(mainAxisSize: MainAxisSize.min, children: [
           Container(

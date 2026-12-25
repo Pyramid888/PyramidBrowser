@@ -26,6 +26,7 @@ class MobileShell extends ConsumerStatefulWidget {
 
 class _MobileShellState extends ConsumerState<MobileShell> {
   bool _editing = false;
+  bool _barsVisible = true;
   final TextEditingController _ctrl = TextEditingController();
   final FocusNode _focus = FocusNode();
   List<Suggestion> _suggestions = const [];
@@ -119,16 +120,41 @@ class _MobileShellState extends ConsumerState<MobileShell> {
             child: Column(children: [
               if (appMode && !fullscreen) _appBar(tab!),
               Expanded(
-                child: Stack(children: [
-                  Positioned.fill(child: _content(tab, st)),
-                  if (_editing) Positioned.fill(child: _suggestionLayer(theme)),
-                ]),
+                child: NotificationListener<UserScrollNotification>(
+                  onNotification: (notification) {
+                    if (_editing) return false;
+                    if (notification.direction == ScrollDirection.reverse && _barsVisible) {
+                      setState(() => _barsVisible = false);
+                    } else if (notification.direction == ScrollDirection.forward && !_barsVisible) {
+                      setState(() => _barsVisible = true);
+                    }
+                    return false;
+                  },
+                  child: Stack(children: [
+                    Positioned.fill(child: _content(tab, st)),
+                    if (_editing) Positioned.fill(child: _suggestionLayer(theme)),
+                  ]),
+                ),
               ),
-              if (!fullscreen && !_editing) const PageBannerView(),
+              if (!fullscreen && !_editing)
+                AnimatedSize(
+                  duration: const Duration(milliseconds: 180),
+                  curve: Curves.easeOutCubic,
+                  child: _barsVisible ? const PageBannerView() : const SizedBox.shrink(),
+                ),
               if (!fullscreen && find.open && !_editing) const FindBar(),
               if (!fullscreen && !appMode && (tab == null || !tab.showHome || _editing))
-                _addressBar(tab, secret, theme),
-              if (!fullscreen && !appMode && !_editing) _bottomToolbar(secret, theme),
+                AnimatedSize(
+                  duration: const Duration(milliseconds: 180),
+                  curve: Curves.easeOutCubic,
+                  child: _barsVisible ? _addressBar(tab, secret, theme) : const SizedBox.shrink(),
+                ),
+              if (!fullscreen && !appMode && !_editing)
+                AnimatedSize(
+                  duration: const Duration(milliseconds: 180),
+                  curve: Curves.easeOutCubic,
+                  child: _barsVisible ? _bottomToolbar(secret, theme) : const SizedBox.shrink(),
+                ),
             ]),
           ),
         ),
