@@ -244,6 +244,12 @@ class AppDatabase extends _$AppDatabase {
   }
 
 
+  static Future<bool> hasLegacyDatabase({String profile = 'default'}) async {
+    final dir = await getApplicationSupportDirectory();
+    final file = File(p.join(dir.path, profile == 'default' ? 'pyramid.db' : 'pyramid_$profile.db'));
+    return await file.exists() || await File('${file.path}.pvlt').exists();
+  }
+
   static Future<AppDatabase> openLegacyWithKey(Uint8List key, {String profile = 'default'}) async {
     final dir = await getApplicationSupportDirectory();
     await dir.create(recursive: true);
