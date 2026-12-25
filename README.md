@@ -73,3 +73,7 @@ Lors d'un signalement, indiquez le type d'appareil, la version du système, la v
 ## Logiciels tiers
 
 StrasseBrowser s'appuie notamment sur Flutter, GeckoView, WebKit, WebView2 et plusieurs bibliothèques tierces. Chaque composant reste soumis à sa propre licence. Consultez les fichiers du dépôt et les licences des dépendances pour connaître les conditions applicables.
+
+
+Copyright (c) Pyramid888. All rights reserved.
+
