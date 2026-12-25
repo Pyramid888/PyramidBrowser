@@ -315,6 +315,13 @@ class PyramidEngine(private val activity: MainActivity, messenger: BinaryMesseng
         )
         rt.settings.setRemoteDebuggingEnabled(((activity.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) && (cfg["remoteDebugging"] as? Boolean ?: false))
         GeckoPreferenceController.setGeckoPref("privacy.resistFingerprinting", rfp, GeckoPreferenceController.PREF_BRANCH_USER)
+        val isolated = cfg["isolationMode"] as? Boolean ?: false
+        GeckoPreferenceController.setGeckoPref("javascript.options.baselinejit", !isolated, GeckoPreferenceController.PREF_BRANCH_USER)
+        GeckoPreferenceController.setGeckoPref("javascript.options.ion", !isolated, GeckoPreferenceController.PREF_BRANCH_USER)
+        GeckoPreferenceController.setGeckoPref("webgl.disabled", isolated, GeckoPreferenceController.PREF_BRANCH_USER)
+        GeckoPreferenceController.setGeckoPref("media.peerconnection.enabled", !isolated, GeckoPreferenceController.PREF_BRANCH_USER)
+        GeckoPreferenceController.setGeckoPref("device.sensors.enabled", !isolated, GeckoPreferenceController.PREF_BRANCH_USER)
+        GeckoPreferenceController.setGeckoPref("dom.gamepad.enabled", !isolated, GeckoPreferenceController.PREF_BRANCH_USER)
         GeckoPreferenceController.setGeckoPref("toolkit.telemetry.enabled", false, GeckoPreferenceController.PREF_BRANCH_USER)
         GeckoPreferenceController.setGeckoPref("toolkit.telemetry.unified", false, GeckoPreferenceController.PREF_BRANCH_USER)
         GeckoPreferenceController.setGeckoPref("toolkit.telemetry.archive.enabled", false, GeckoPreferenceController.PREF_BRANCH_USER)

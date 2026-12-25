@@ -14,6 +14,7 @@ import '../../data/models.dart';
 import '../../services/scripts.dart';
 import '../browser_engine_controller.dart';
 import 'webview2_profile_vault.dart';
+import '../network_guard.dart';
 
 class WebView2WindowsEngine implements BrowserEngineController {
   final StreamController<EngineEvent> _events = StreamController<EngineEvent>.broadcast();
@@ -122,7 +123,7 @@ class WebView2WindowsEngine implements BrowserEngineController {
     _events.add(EngineNotice('WebView2 $version prêt · profil StrasseBrowser isolé.'));
   }
 
-  Future<WebViewEnvironment> _createEnvironment(String userDataFolder) async {
+  Future<WebViewEnvironment> _createEnvironment(String userDataFolder, {bool extensionsEnabled = true}) async {
     await Directory(userDataFolder).create(recursive: true);
     return WebViewEnvironment.create(
       settings: WebViewEnvironmentSettings(
@@ -131,7 +132,7 @@ class WebView2WindowsEngine implements BrowserEngineController {
         exclusiveUserDataFolderAccess: true,
         isCustomCrashReportingEnabled: true,
         enableTrackingPrevention: true,
-        areBrowserExtensionsEnabled: false,
+        areBrowserExtensionsEnabled: extensionsEnabled,
         additionalBrowserArguments: [
           '--disable-sync',
           '--no-first-run',
@@ -185,7 +186,7 @@ class WebView2WindowsEngine implements BrowserEngineController {
     if (secret) {
       privateDirectory = Directory(p.join(_privateRoot!.path, 'tab-$id'));
       await privateDirectory.create(recursive: true);
-      privateEnvironment = await _createEnvironment(privateDirectory.path);
+      privateEnvironment = await _createEnvironment(privateDirectory.path, extensionsEnabled: false);
     }
     final tabEnvironment = privateEnvironment ?? await _environmentFor(containerId);
     _tabs[id] = _WebView2Tab(
@@ -551,12 +552,13 @@ class WebView2WindowsEngine implements BrowserEngineController {
     final uri = Uri.tryParse(request.url.toString());
     if (uri == null || uri.host.isEmpty) return null;
     final host = uri.host.toLowerCase();
+    final isLocalDestination = isPrivateNetworkHost(host);
     final isPrivacyHost = _privacyBlockedHosts.any((domain) => host == domain || host.endsWith('.$domain'));
     final rules = _config?.adblock == true ? _config?.rules : null;
     final isRuleHost = rules?.domains.any((domain) => host == domain || host.endsWith('.$domain')) ?? false;
     final fullUrl = uri.toString().toLowerCase();
     final isRulePattern = rules?.patterns.any((pattern) => fullUrl.contains(pattern.toLowerCase())) ?? false;
-    if (!isPrivacyHost && !isRuleHost && !isRulePattern) return null;
+    if (!isLocalDestination && !isPrivacyHost && !isRuleHost && !isRulePattern) return null;
     if (_blockedNoticeHost != host) {
       _blockedNoticeHost = host;
       _events.add(TrackersBlocked(tabId: tab.id, originHost: host, count: 1));
@@ -589,7 +591,7 @@ class WebView2WindowsEngine implements BrowserEngineController {
     if (!isWebPage) return false;
 
     final host = uri.host.toLowerCase();
-    return _privacyBlockedHosts.any((domain) => host == domain || host.endsWith('.$domain'));
+    return isPrivateNetworkHost(host) || _privacyBlockedHosts.any((domain) => host == domain || host.endsWith('.$domain'));
   }
 
   Future<PermissionResponse> _permissionResponse(PermissionRequest request) async {

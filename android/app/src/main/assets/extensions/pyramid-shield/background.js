@@ -52,11 +52,34 @@ function hostOf(u) {
   try { return new URL(u).hostname; } catch (e) { return ""; }
 }
 
+function privateNetworkHost(rawHost) {
+  const host = String(rawHost || "").toLowerCase().replace(/^\\[|\\]$/g, "").replace(/\\.$/, "");
+  if (!host) return false;
+  if (host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local") ||
+      host.endsWith(".lan") || host.endsWith(".internal") || host.endsWith(".localdomain") ||
+      host === "home.arpa" || host.endsWith(".home.arpa")) return true;
+  const parts = host.split(".");
+  if (parts.length === 4 && parts.every((part) => /^\\d{1,3}$/.test(part) && Number(part) <= 255)) {
+    const a = Number(parts[0]), b = Number(parts[1]);
+    return a === 0 || a === 10 || a === 127 ||
+      (a === 169 && b === 254) ||
+      (a === 172 && b >= 16 && b <= 31) ||
+      (a === 192 && b === 168);
+  }
+  if (host === "::1" || host.startsWith("fc") || host.startsWith("fd") || host.startsWith("fe80:")) return true;
+  return !host.includes(".");
+}
+
 browser.webRequest.onBeforeRequest.addListener((d) => {
-  if (!ready || d.type === "main_frame") return {};
   const host = hostOf(d.url);
+  if (!host) return {};
+  if (privateNetworkHost(host)) {
+    pending.push({ origin: d.originUrl || d.documentUrl || "", url: d.url });
+    return { cancel: true };
+  }
+  if (!ready || d.type === "main_frame") return {};
   const originHost = hostOf(d.originUrl || d.documentUrl || "");
-  if (!host || host === originHost) return {};
+  if (host === originHost) return {};
   if (hostBlocked(host) || patterns.some((p) => d.url.indexOf(p) !== -1)) {
     pending.push({ origin: d.originUrl || d.documentUrl || "", url: d.url });
     return { cancel: true };
