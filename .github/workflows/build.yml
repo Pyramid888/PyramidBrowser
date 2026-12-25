@@ -120,6 +120,11 @@ jobs:
 
       - name: Test StrasseVault field cipher
         run: flutter test test/strasse_vault_field_cipher_test.dart
+      - name: Test StrasseVault envelope and unlock cycle
+        run: flutter test test/strasse_vault_envelope_test.dart
+
+      - name: Test private network destination filter
+        run: flutter test test/network_guard_test.dart
 
       - name: Export release signing SHA-1 for Google OAuth
         shell: bash

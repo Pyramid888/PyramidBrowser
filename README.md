@@ -1,169 +1,75 @@
 # StrasseBrowser
 
-**StrasseBrowser** est un navigateur web multiplateforme conçu pour réunir navigation, personnalisation et outils de confidentialité dans une seule application.
-
-- **Android** — moteur GeckoView
-- **iOS** — moteur WKWebView
-- **Windows** — moteur Microsoft Edge WebView2
-
-L'interface s'adapte aux appareils mobiles et aux ordinateurs. Le projet est développé par **Pyramid888**.
-
-## Fonctionnalités
-
-| Catégorie | Fonctionnalités |
-|---|---|
-| Navigation | Barre d'adresse, suggestions, plusieurs moteurs de recherche et navigation par onglets |
-| Organisation | Groupes d'onglets, onglets épinglés, restauration de session, profils et conteneurs séparés |
-| Personnalisation | Thèmes, couleurs, barre d'outils et menus configurables, raccourcis clavier sur ordinateur |
-| Lecture | Mode Lecteur, lecture à voix haute, traduction de pages et outils vidéo |
-| Productivité | Favoris, historique, téléchargements, collections, notes, impression et export PDF |
-| Confidentialité | Blocage des publicités et traqueurs, navigation HTTPS, protections contre le pistage et mode Secret |
-| Données | Gestionnaire de mots de passe, remplissage assisté et synchronisation chiffrée |
-| Extensions et outils | Extensions Gecko sur Android, scripts et règles sur iOS, outils de développement selon la plateforme |
-
-### Disponibilité par plateforme
-
-| Fonctionnalité | Android | iOS | Windows |
-|---|:---:|:---:|:---:|
-| Navigation et onglets | Oui | Oui | Oui |
-| Groupes d'onglets | Oui | Oui | Oui |
-| Onglets verticaux | — | — | Oui |
-| Profils et conteneurs | Oui | Partiel | Oui |
-| Mode Lecteur et lecture à voix haute | Oui | Oui | Oui |
-| Picture-in-Picture | Oui | Oui | Oui |
-| Traduction de pages | Oui | Oui | Oui |
-| Favoris, historique et téléchargements | Oui | Oui | Oui |
-| Synchronisation chiffrée | Oui | Oui | Oui |
-| Extensions Gecko (.xpi) | Oui | — | — |
-| Scripts et règles personnalisés | — | Oui | — |
-
-La disponibilité de certaines fonctions dépend du système, de sa version et des capacités du moteur web utilisé.
+**StrasseBrowser** est un navigateur web pour Android, iOS et Windows. Il réunit la navigation par onglets, les outils de lecture et les principales fonctions de confidentialité dans une interface adaptée aux téléphones et aux ordinateurs.
 
 ## Télécharger
 
-Les fichiers générés par les workflows sont disponibles dans les artefacts de chaque exécution GitHub Actions ou Codemagic.
+Les versions publiées et les paquets disponibles sont accessibles depuis la page des versions du projet.
 
-| Plateforme | Paquet | Informations |
+- [Versions et téléchargements StrasseBrowser](https://github.com/Pyramid888/StrasseBrowser/releases)
+- [Fichiers des dernières compilations](https://github.com/Pyramid888/StrasseBrowser/actions)
+
+| Appareil | Format | Installation |
 |---|---|---|
-| Android | APK | Installation sur un appareil Android compatible |
-| iOS | IPA | L'IPA non signé nécessite une méthode de signature et d'installation compatible |
-| Windows | Installeur EXE | Installation utilisateur avec raccourcis |
-| Windows | ZIP portable | Dossier de l'application à extraire avant lancement |
+| Android | APK | Télécharger le fichier puis l'ouvrir sur l'appareil. Autoriser l'installation de cette application lorsque Android le demande. |
+| iPhone et iPad | IPA | Nécessite une méthode de signature et d'installation compatible avec iOS. |
+| Windows | Installeur EXE | Télécharger puis lancer l'installeur. |
+| Windows | Archive ZIP | Extraire le dossier avant de lancer l'application. |
 
-Pour récupérer un fichier depuis GitHub : ouvrez **Actions**, sélectionnez une exécution terminée, puis téléchargez l'artefact correspondant dans la section **Artifacts**.
+La disponibilité d'un paquet dépend des versions effectivement publiées. Un fichier IPA non signé ne peut pas être installé directement comme une application signée depuis l'App Store.
 
-## Configuration de Google OAuth
+## Fonctionnalités
 
-Les identifiants d'application sont conservés pour rester compatibles avec les clients OAuth existants.
+### Navigation
 
-| Plateforme | Identifiant |
-|---|---|
-| Android — application ID | `com.pyramid.browser` |
-| iOS — bundle identifier | `com.pyramid.browser` |
+- Navigation par onglets, groupes et conteneurs.
+- Historique, favoris, collections et téléchargements.
+- Suggestions de recherche et plusieurs moteurs de recherche.
+- Mode Lecteur, traduction et lecture à voix haute.
+- Affichage mobile ou version ordinateur des sites.
+- Outils de recherche dans la page, impression et export PDF.
 
-### Android
+### Confidentialité
 
-1. Ouvrez votre projet dans [Google Cloud Console](https://console.cloud.google.com/).
-2. Dans **Google Auth Platform** ou **APIs & Services → Credentials**, créez ou modifiez un client OAuth de type **Android**.
-3. Renseignez le nom de package `com.pyramid.browser`.
-4. Ajoutez l'empreinte SHA-1 correspondant à la signature de l'application.
-5. Pour obtenir l'empreinte utilisée par le workflow Android, téléchargez l'artefact `StrasseBrowser-Google-OAuth-SHA1` ou consultez le résumé de l'exécution GitHub Actions.
+- Blocage des publicités et de nombreux traqueurs.
+- Navigation HTTPS uniquement.
+- Anti-fingerprinting et gestion des autorisations par site.
+- Mode Secret avec sessions de navigation séparées.
+- Chiffrement local des données prises en charge par StrasseVault.
+- Synchronisation chiffrée lorsqu'un serveur compatible est configuré.
 
-Si vous changez de clé de signature, ajoutez également la nouvelle empreinte SHA-1 dans Google Cloud.
+### Mode Isolement
 
-### iOS
+Le Mode Isolement applique les restrictions disponibles dans le moteur web de l'appareil. Avec GeckoView sur Android, il désactive les moteurs JIT JavaScript, WebGL, WebRTC et plusieurs interfaces liées aux périphériques. Les protections disponibles ne sont pas identiques sur iOS et Windows, car WKWebView et WebView2 n'exposent pas les mêmes commandes de sécurité.
 
-Créez ou modifiez un client OAuth de type **iOS** et utilisez le bundle identifier `com.pyramid.browser`. La signature et les profils de provisionnement Apple restent nécessaires pour distribuer une application iOS signée.
+StrasseBrowser bloque également les adresses locales explicites reconnues par ses filtres Android et Windows, comme les adresses de bouclage, les plages IPv4 privées et certains noms d'hôtes locaux. Ce contrôle ne remplace pas un pare-feu système et ne garantit pas la détection d'un nom public qui serait résolu dynamiquement vers une adresse privée.
 
-## Compiler le projet
+## Utilisation
 
-### Prérequis
+Au premier démarrage, suivez les indications affichées par l'application pour configurer le stockage protégé et les fonctions de sécurité disponibles sur votre appareil.
 
-- Flutter stable et Dart
-- Python 3
-- Android Studio et Android SDK pour Android
-- Xcode et CocoaPods sur macOS pour iOS
-- Visual Studio avec les outils de développement Desktop en C++ pour Windows
+Sur mobile, la barre d'adresse et les commandes de navigation sont placées au bas de l'écran. Le compteur d'onglets ouvre le gestionnaire d'onglets ; un appui prolongé crée un nouvel onglet. Un balayage horizontal sur la barre inférieure permet de passer rapidement d'un onglet à l'autre.
 
-### Préparation
+Sur Windows, les onglets et la barre de navigation restent en haut de la fenêtre. La barre latérale donne accès aux onglets, à l'historique et aux favoris. Les raccourcis clavier disponibles sont indiqués dans les menus.
 
-Depuis la racine du dépôt :
+## StrasseVault
 
-```bash
-flutter create --org com.pyramid --project-name pyramid_browser --platforms=android,ios,windows .
-python scripts/set_ios_bundle_identifier.py
-python -m pip install Pillow
-python scripts/generate_platform_icons.py
-flutter pub get
-python scripts/patch_android_plugin_compile_sdk.py
-dart run build_runner build --delete-conflicting-outputs
-```
+StrasseVault protège les données prises en charge par le coffre local à l'aide d'une clé maître, d'Argon2id et d'un chiffrement authentifié. La clé est protégée par les mécanismes de stockage sécurisé du système et la phrase secrète du coffre.
 
-Le script `set_ios_bundle_identifier.py` conserve le bundle identifier iOS `com.pyramid.browser` après la génération des fichiers Xcode par Flutter.
+Le verrouillage de StrasseVault efface la copie de la clé maître conservée en mémoire par l'application. La suppression d'un fichier ne peut toutefois pas garantir l'effacement physique de tous ses blocs sur un SSD, dans les sauvegardes ou dans les instantanés du système.
 
-### Générer les applications
+Les fonctions disponibles et les modalités d'authentification peuvent varier selon le système, la version de celui-ci et le matériel.
 
-```bash
-# Android
-flutter build apk --release
+## Aide et signalement
 
-# Windows
-flutter build windows --release
+Pour signaler un problème ou proposer une amélioration :
 
-# iOS — nécessite un environnement macOS et une configuration de signature adaptée
-flutter build ipa --release
-```
+- [Signaler un bug](https://github.com/Pyramid888/StrasseBrowser/issues/new)
+- [Consulter les problèmes connus](https://github.com/Pyramid888/StrasseBrowser/issues)
+- [Consulter le dépôt du projet](https://github.com/Pyramid888/StrasseBrowser)
 
-Pour créer l'installeur Windows, le projet utilise Inno Setup et le script `installer/windows/StrasseBrowser.iss`.
+Lors d'un signalement, indiquez le type d'appareil, la version du système, la version de StrasseBrowser et les étapes permettant de reproduire le problème. Ne publiez jamais de mot de passe, de phrase secrète, de jeton ou de clé privée.
 
-Les workflows Codemagic fournissent également des configurations dédiées à Android, à l'IPA iOS non signé, à l'IPA iOS signé et à Windows.
+## Logiciels tiers
 
-## Architecture
-
-| Dossier | Rôle |
-|---|---|
-| `lib/core` | Constantes, thèmes et utilitaires |
-| `lib/data` | Base de données locale, modèles et dépôts |
-| `lib/data/strasse_vault.dart` | Chiffrement et protection des données locales |
-| `lib/engine` | Intégration des moteurs web natifs |
-| `lib/services` | Téléchargements, synchronisation, traduction, lecture et confidentialité |
-| `lib/state` | État applicatif et gestion des services |
-| `lib/ui` | Interfaces mobiles, bureau et composants partagés |
-| `android` | Intégration Android et GeckoView |
-| `packages/pyramid_webkit` | Plugin iOS basé sur WKWebView |
-| `windows` | Intégration Windows et WebView2 |
-| `assets` | Icônes, traductions et ressources embarquées |
-| `tools` | Services complémentaires auto-hébergeables |
-
-## Services complémentaires
-
-Le dossier `tools/` contient notamment :
-
-- `sync_server.py` — serveur de synchronisation et de transfert de données chiffrées.
-- `docker-compose.yml` — configuration des services complémentaires, dont LibreTranslate.
-
-La traduction et la synchronisation peuvent être configurées depuis les paramètres de l'application. La synchronisation nécessite un serveur compatible et une phrase secrète commune aux appareils concernés.
-
-## Confidentialité
-
-StrasseBrowser privilégie le stockage local et propose un coffre chiffré pour protéger les données prises en charge par l'application. La synchronisation est conçue pour transmettre des données chiffrées au serveur, qui n'a pas besoin de connaître leur contenu en clair.
-
-Les moteurs web et les systèmes d'exploitation conservent leurs propres mécanismes, limites et traitements. Certaines fonctions de confidentialité dépendent donc de la plateforme et ne peuvent pas neutraliser tous les traitements du système ou des sites visités.
-
-Consultez les documents du dossier `docs/` pour les informations techniques et les choix de conception.
-
-## Signaler un problème et contribuer
-
-Les rapports de bugs, suggestions et propositions d'amélioration sont les bienvenus.
-
-- [Ouvrir un rapport de bug](https://github.com/Pyramid888/StrasseBrowser/issues/new)
-- [Consulter les problèmes existants](https://github.com/Pyramid888/StrasseBrowser/issues)
-- [Parcourir le code source](https://github.com/Pyramid888/StrasseBrowser)
-
-Pour faciliter le traitement d'un problème, indiquez la plateforme concernée, sa version, les étapes permettant de reproduire le problème et, si possible, les journaux utiles. Évitez de publier des informations personnelles, des jetons ou des clés privées.
-
-## Dépendances et licences
-
-StrasseBrowser s'appuie sur des projets tiers, notamment Flutter, GeckoView, WebKit, WebView2 et plusieurs bibliothèques Dart. Chaque dépendance reste soumise à sa propre licence.
-
-Aucun fichier de licence général n'étant fourni à la racine de ce dépôt, ne présumez pas que le code du projet peut être réutilisé ou redistribué librement.
+StrasseBrowser s'appuie notamment sur Flutter, GeckoView, WebKit, WebView2 et plusieurs bibliothèques tierces. Chaque composant reste soumis à sa propre licence. Consultez les fichiers du dépôt et les licences des dépendances pour connaître les conditions applicables.
