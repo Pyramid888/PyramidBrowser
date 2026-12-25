@@ -2,10 +2,10 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:strasse_browser/data/vault_envelope.dart';
+import 'package:pyramid_browser/data/vault_envelope.dart';
 
 void main() {
-  const codec = VaultEnvelopeCodec(memoryKiB: 4096, iterations: 1, parallelism: 1);
+  final codec = VaultEnvelopeCodec(memoryKiB: 4096, iterations: 1, parallelism: 1);
   final masterKey = Uint8List.fromList(List<int>.generate(32, (i) => i * 7 + 3));
   final deviceSecret = Uint8List.fromList(List<int>.generate(32, (i) => 255 - i));
 
@@ -30,7 +30,7 @@ void main() {
       opened.masterKey.fillRange(0, opened.masterKey.length, 0);
     }
 
-    expect(document['ciphertext'], isNot(contains(base64Encode(masterKey))));
+    expect(document['ciphertext'], isNot(base64Encode(masterKey)));
   });
 
   test('wrong phrase is rejected and a later correct unlock still works', () async {

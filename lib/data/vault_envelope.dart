@@ -42,18 +42,25 @@ class VaultEnvelopeCodec {
 
   Future<Uint8List> _deriveWrappingKey(String passphrase, List<int> salt) {
     final saltCopy = Uint8List.fromList(salt);
+    final memory = memoryKiB;
+    final rounds = iterations;
+    final lanes = parallelism;
     return Isolate.run<Uint8List>(() async {
-      final algorithm = cryptography.Argon2id(
-        memory: memoryKiB,
-        parallelism: parallelism,
-        iterations: iterations,
-        hashLength: keyLength,
-      );
-      final key = await algorithm.deriveKeyFromPassword(
-        password: passphrase,
-        nonce: saltCopy,
-      );
-      return Uint8List.fromList(await key.extractBytes());
+      try {
+        final algorithm = cryptography.Argon2id(
+          memory: memory,
+          parallelism: lanes,
+          iterations: rounds,
+          hashLength: keyLength,
+        );
+        final key = await algorithm.deriveKeyFromPassword(
+          password: passphrase,
+          nonce: saltCopy,
+        );
+        return Uint8List.fromList(await key.extractBytes());
+      } finally {
+        saltCopy.fillRange(0, saltCopy.length, 0);
+      }
     });
   }
 

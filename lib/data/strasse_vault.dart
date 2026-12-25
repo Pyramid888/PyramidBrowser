@@ -106,7 +106,7 @@ class StrasseVault {
     String passphrase,
     Uint8List deviceSecret,
   ) =>
-      VaultEnvelopeCodec().wrapMasterKey(
+      VaultEnvelopeCodec(memoryKiB: _memoryKiB, iterations: _iterations, parallelism: _parallelism).wrapMasterKey(
         masterKey,
         passphrase,
         deviceSecret: deviceSecret,
@@ -272,8 +272,6 @@ class StrasseVault {
     }
 
     Uint8List? deviceSecret;
-    Uint8List? passphraseKey;
-    Uint8List? wrappingKey;
     List<int>? clear;
     try {
       final dynamic decoded = jsonDecode(await file.readAsString());
@@ -294,7 +292,7 @@ class StrasseVault {
         }
       }
 
-      final opened = await VaultEnvelopeCodec().unwrapMasterKey(
+      final opened = await VaultEnvelopeCodec(memoryKiB: _memoryKiB, iterations: _iterations, parallelism: _parallelism).unwrapMasterKey(
         decoded,
         passphrase,
         deviceSecret: deviceSecret,
@@ -329,8 +327,6 @@ class StrasseVault {
       await lock();
       throw const StrasseVaultException('Phrase secrète incorrecte, stockage système indisponible ou coffre endommagé.');
     } finally {
-      passphraseKey?.fillRange(0, passphraseKey.length, 0);
-      wrappingKey?.fillRange(0, wrappingKey.length, 0);
       deviceSecret?.fillRange(0, deviceSecret.length, 0);
       clear?.fillRange(0, clear.length, 0);
     }
