@@ -1,10 +1,10 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart' as crypto_hash;
-import 'package:cryptography/cryptography.dart' as cryptography;
 import 'package:encrypt/encrypt.dart' as enc;
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
@@ -12,6 +12,7 @@ import 'package:flutter/services.dart';
 import 'package:local_auth/local_auth.dart';
 
 import 'cipher.dart';
+import 'vault_envelope.dart';
 
 class StrasseVaultException implements Exception {
   final String message;
@@ -29,13 +30,25 @@ class StrasseVault {
   static const int _iterations = 3;
   static const int _parallelism = 1;
   static const int _keyLength = 32;
-  static const String _legacyAssociatedData = 'PyramidBrowser/PyramidVault/root-key/v1';
-  static const String _associatedData = 'PyramidBrowser/PyramidVault/root-key/v2';
 
   static final Random _random = Random.secure();
   static const MethodChannel _platformChannel = MethodChannel('pyramid/engine');
   static Uint8List? _masterKey;
   static File? _vaultFile;
+  static int _lockEpoch = 0;
+  static Future<void> _operationTail = Future<void>.value();
+
+  static Future<T> _serialize<T>(Future<T> Function() operation) {
+    final result = Completer<T>();
+    _operationTail = _operationTail.then((_) async {
+      try {
+        result.complete(await operation());
+      } catch (error, stackTrace) {
+        result.completeError(error, stackTrace);
+      }
+    });
+    return result.future;
+  }
 
   static bool get isUnlocked => _masterKey != null;
   static bool get isConfigured => _vaultFile != null && _vaultFile!.existsSync();
@@ -88,68 +101,16 @@ class StrasseVault {
   static Uint8List _randomBytes(int count) =>
       Uint8List.fromList(List<int>.generate(count, (_) => _random.nextInt(256)));
 
-  static Future<Uint8List> _deriveWrappingKey(String passphrase, Uint8List salt) async {
-    final algorithm = cryptography.Argon2id(
-      memory: _memoryKiB,
-      parallelism: _parallelism,
-      iterations: _iterations,
-      hashLength: _keyLength,
-    );
-    final key = await algorithm.deriveKeyFromPassword(
-      password: passphrase,
-      nonce: salt,
-    );
-    return Uint8List.fromList(await key.extractBytes());
-  }
- 
-  static Uint8List _combineWrappingKey(
-    Uint8List passphraseKey,
-    Uint8List deviceSecret,
-  ) {
-    final message = <int>[
-      ...utf8.encode('PyramidVault/device-wrap/v2'),
-      0,
-      ...deviceSecret,
-    ];
-    final digest = crypto_hash.Hmac(crypto_hash.sha256, passphraseKey).convert(message);
-    return Uint8List.fromList(digest.bytes);
-  }
-
   static Future<Map<String, Object>> _wrapMasterKeyDocument(
     Uint8List masterKey,
     String passphrase,
     Uint8List deviceSecret,
-  ) async {
-    final salt = _randomBytes(16);
-    final nonce = _randomBytes(12);
-    final passphraseKey = await _deriveWrappingKey(passphrase, salt);
-    final wrappingKey = _combineWrappingKey(passphraseKey, deviceSecret);
-    passphraseKey.fillRange(0, passphraseKey.length, 0);
-
-    try {
-      final box = await cryptography.AesGcm.with256bits().encrypt(
+  ) =>
+      VaultEnvelopeCodec().wrapMasterKey(
         masterKey,
-        secretKey: cryptography.SecretKey(wrappingKey),
-        nonce: nonce,
-        aad: utf8.encode(_associatedData),
+        passphrase,
+        deviceSecret: deviceSecret,
       );
-      return <String, Object>{
-        'format': 'PyramidVault',
-        'version': _formatVersion,
-        'kdf': 'Argon2id',
-        'memoryKiB': _memoryKiB,
-        'iterations': _iterations,
-        'parallelism': _parallelism,
-        'keyWrap': 'Argon2id+OS-keychain-HMAC-SHA256',
-        'salt': base64Encode(salt),
-        'nonce': base64Encode(box.nonce),
-        'ciphertext': base64Encode(box.cipherText),
-        'mac': base64Encode(box.mac.bytes),
-      };
-    } finally {
-      wrappingKey.fillRange(0, wrappingKey.length, 0);
-    }
-  }
 
   static Future<void> _writeVaultDocument(
     File file,
@@ -234,7 +195,11 @@ class StrasseVault {
     }
   }
 
-  static Future<void> create(String passphrase) async {
+  static Future<void> create(String passphrase) =>
+      _serialize(() => _create(passphrase));
+
+  static Future<void> _create(String passphrase) async {
+    final generation = _lockEpoch;
     _validatePassphrase(passphrase);
     final file = await _file();
     await _recoverVaultFileState(file);
@@ -258,6 +223,9 @@ class StrasseVault {
 
       // La copie historique n'est supprimée qu'après la validation du nouveau
       // document. Le secret de périphérique reste dans le coffre natif.
+      if (_lockEpoch != generation) {
+        throw const StrasseVaultException('La création de StrasseVault a été interrompue par un verrouillage.');
+      }
       _masterKey = Uint8List.fromList(masterKey);
       // Un échec de suppression ne rend pas le coffre illisible : la copie
       // reste dans le stockage natif sécurisé, jamais dans un fichier clair.
@@ -278,8 +246,15 @@ class StrasseVault {
   static Future<void> unlock(
     String passphrase, {
     bool? requireBiometrics,
+  }) =>
+      _serialize(() => _unlock(passphrase, requireBiometrics: requireBiometrics));
+
+  static Future<void> _unlock(
+    String passphrase, {
+    bool? requireBiometrics,
   }) async {
     await lock();
+    final generation = _lockEpoch;
     if (passphrase.isEmpty) {
       throw const StrasseVaultException('Saisissez la phrase secrète du coffre.');
     }
@@ -302,31 +277,14 @@ class StrasseVault {
     List<int>? clear;
     try {
       final dynamic decoded = jsonDecode(await file.readAsString());
-      if (decoded is! Map<String, dynamic> ||
-          decoded['format'] != 'PyramidVault' ||
-          decoded['kdf'] != 'Argon2id' ||
-          decoded['memoryKiB'] != _memoryKiB ||
-          decoded['iterations'] != _iterations ||
-          decoded['parallelism'] != _parallelism) {
-        throw const FormatException('Format StrasseVault non pris en charge.');
+      if (decoded is! Map<String, dynamic>) {
+        throw const FormatException('Document StrasseVault invalide.');
       }
 
       final version = decoded['version'];
       if (version != 1 && version != _formatVersion) {
         throw const FormatException('Version StrasseVault non prise en charge.');
       }
-
-      final salt = base64Decode(decoded['salt'] as String);
-      final nonce = base64Decode(decoded['nonce'] as String);
-      final ciphertext = base64Decode(decoded['ciphertext'] as String);
-      final mac = base64Decode(decoded['mac'] as String);
-      if (salt.length != 16 || nonce.length != 12 || mac.length != 16 || ciphertext.length != _keyLength) {
-        throw const FormatException('En-tête StrasseVault invalide.');
-      }
-
-      passphraseKey = await _deriveWrappingKey(passphrase, Uint8List.fromList(salt));
-      final associatedData = version == 1 ? _legacyAssociatedData : _associatedData;
-
       if (version == 2) {
         deviceSecret = await KeyVault.readVaultDeviceSecret(useBiometrics: useBiometrics);
         if (deviceSecret == null) {
@@ -334,28 +292,23 @@ class StrasseVault {
             'Le secret local protégé par le système est absent. Le coffre ne peut pas être déverrouillé sur cette installation.',
           );
         }
-        wrappingKey = _combineWrappingKey(passphraseKey, deviceSecret);
-      } else {
-        // Les coffres v1 étaient uniquement enveloppés par Argon2id.
-        // Après déchiffrement, ils sont immédiatement migrés vers v2.
-        wrappingKey = Uint8List.fromList(passphraseKey);
       }
 
-      final box = cryptography.SecretBox(
-        ciphertext,
-        nonce: nonce,
-        mac: cryptography.Mac(mac),
+      final opened = await VaultEnvelopeCodec().unwrapMasterKey(
+        decoded,
+        passphrase,
+        deviceSecret: deviceSecret,
       );
-      clear = await cryptography.AesGcm.with256bits().decrypt(
-        box,
-        secretKey: cryptography.SecretKey(wrappingKey),
-        aad: utf8.encode(associatedData),
-      );
+      clear = opened.masterKey;
+      if (_lockEpoch != generation) {
+        throw const StrasseVaultException('Le déverrouillage a été interrompu par un verrouillage.');
+      }
+      final openedVersion = opened.version;
       if (clear.length != _keyLength) {
         throw const FormatException('Clé du coffre invalide.');
       }
 
-      if (version == 1) {
+      if (openedVersion == 1) {
         deviceSecret = await KeyVault.readOrCreateVaultDeviceSecret();
         final migratedDocument = await _wrapMasterKeyDocument(
           Uint8List.fromList(clear),
@@ -365,6 +318,9 @@ class StrasseVault {
         await _writeVaultDocument(file, migratedDocument);
       }
 
+      if (_lockEpoch != generation) {
+        throw const StrasseVaultException('Le déverrouillage a été interrompu par un verrouillage.');
+      }
       _masterKey = Uint8List.fromList(clear);
     } on StrasseVaultException {
       await lock();
@@ -450,6 +406,7 @@ class StrasseVault {
   }
 
   static Future<void> lock() async {
+    _lockEpoch++;
     final key = _masterKey;
     if (key != null) key.fillRange(0, key.length, 0);
     _masterKey = null;
