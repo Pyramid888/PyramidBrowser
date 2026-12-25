@@ -34,7 +34,7 @@ const Map<String, ActionDef> kActions = {
   'reopen': ActionDef('reopen', 'Rouvrir un onglet', Icons.restore_page_outlined),
   'newContainer': ActionDef('newContainer', 'Onglet conteneur', Icons.layers_outlined),
   'bookmarks': ActionDef('bookmarks', 'Favoris', Icons.star_outline_rounded),
-  'secretBookmarks': ActionDef('secretBookmarks', 'Favoris secrets', Icons.bookmark_lock_outlined),
+  'secretBookmarks': ActionDef('secretBookmarks', 'Favoris secrets', Icons.bookmark_rounded),
   'history': ActionDef('history', 'Historique', Icons.history_rounded),
   'downloads': ActionDef('downloads', 'Téléchargements', Icons.download_rounded),
   'extensions': ActionDef('extensions', 'Extensions', Icons.extension_outlined),

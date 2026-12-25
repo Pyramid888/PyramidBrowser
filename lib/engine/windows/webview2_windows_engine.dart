@@ -628,8 +628,9 @@ class WebView2WindowsEngine implements BrowserEngineController {
     if (uri == null || uri.host.isEmpty) return null;
     final host = uri.host.toLowerCase();
     final isLocalDestination = isPrivateNetworkHost(host);
+    final extension = p.extension(uri.path).toLowerCase();
     final isIsolationFont = _config?.isolationMode == true &&
-        request.resourceType == WebResourceType.FONT;
+        const {'.woff', '.woff2', '.ttf', '.otf', '.eot'}.contains(extension);
     final isPrivacyHost = _privacyBlockedHosts.any((domain) => host == domain || host.endsWith('.$domain'));
     final rules = _config?.adblock == true ? _config?.rules : null;
     final isRuleHost = rules?.domains.any((domain) => host == domain || host.endsWith('.$domain')) ?? false;

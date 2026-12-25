@@ -34,7 +34,7 @@ class SettingsNotifier extends StateNotifier<BrowserSettings> {
 
   EngineConfig _engineConfig() {
     final config = AppServices.buildConfig(state, s.adblock);
-    return config.copyWith(isolationMode: config.isolationMode || ref.read(browserProvider).secretView);
+    return config;
   }
 
   static BrowserSettings _decodeSettings(AppServices services) {
