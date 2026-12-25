@@ -65,6 +65,7 @@ class AppServices {
 
   static EngineConfig buildConfig(BrowserSettings s, AdblockEngine adblock) => EngineConfig(
         httpsOnly: s.httpsOnly,
+        isolationMode: s.b('isolationMode', false),
         dohUri: dohById(s.doh).uri,
         resistFingerprinting: s.antiFingerprint,
         adblock: s.adblock,

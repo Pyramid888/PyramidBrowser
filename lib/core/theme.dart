@@ -2,19 +2,19 @@ import 'package:flutter/material.dart';
 
 class PyramidColors {
   // Mobile (esprit One UI)
-  static const blue = Color(0xFF3E91FF);
+  static const blue = Color(0xFF4D9CFF);
   static const mobileBgLight = Color(0xFFF2F2F7);
-  static const mobileBgDark = Color(0xFF000000);
-  static const secretBg = Color(0xFF14101F);
-  static const secretAccent = Color(0xFF8B5CF6);
-  static const secretSurface = Color(0xFF241B3A);
+  static const mobileBgDark = Color(0xFF0B0D12);
+  static const secretBg = Color(0xFF0B0D12);
+  static const secretAccent = Color(0xFF52C7E8);
+  static const secretSurface = Color(0xFF151922);
   // Desktop (esprit Proton violet)
-  static const violet = Color(0xFF6B3FE0);
-  static const violetDeep = Color(0xFF3A1D8F);
+  static const violet = Color(0xFF398DFF);
+  static const violetDeep = Color(0xFF123D72);
   static const toolbarLight = Color(0xFFF9F9FB);
   static const stripLight = Color(0xFFEDEDF3);
-  static const toolbarDark = Color(0xFF2B2A33);
-  static const stripDark = Color(0xFF1C1B22);
+  static const toolbarDark = Color(0xFF151922);
+  static const stripDark = Color(0xFF0F131B);
   static const pink = Color(0xFFFF5C93);
   static const orange = Color(0xFFFF9F43);
 }
@@ -57,13 +57,13 @@ ThemeData mobileTheme(Brightness b, {bool secret = false}) {
 ThemeData desktopTheme(Brightness b) {
   final dark = b == Brightness.dark;
   final scheme = ColorScheme.fromSeed(seedColor: PyramidColors.violet, brightness: b).copyWith(
-    primary: dark ? const Color(0xFFB69CFF) : PyramidColors.violet,
+    primary: dark ? const Color(0xFF69B7FF) : PyramidColors.violet,
     surface: dark ? PyramidColors.toolbarDark : PyramidColors.toolbarLight,
   );
   return ThemeData(
     useMaterial3: true,
     colorScheme: scheme,
-    scaffoldBackgroundColor: dark ? const Color(0xFF1C1B22) : Colors.white,
+    scaffoldBackgroundColor: dark ? const Color(0xFF0B0D12) : const Color(0xFFF7F9FC),
     canvasColor: dark ? PyramidColors.toolbarDark : PyramidColors.toolbarLight,
     dividerColor: dark ? Colors.white12 : Colors.black12,
     visualDensity: VisualDensity.compact,

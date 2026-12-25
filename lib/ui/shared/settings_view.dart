@@ -91,6 +91,13 @@ class SettingsView extends ConsumerWidget {
         value: s.httpsOnly,
         onChanged: (v) => sn.update((x) => x.copyWith(httpsOnly: v)),
       ),
+      SwitchListTile(
+        secondary: const Icon(Icons.shield_rounded),
+        title: const Text('Mode Isolement'),
+        subtitle: const Text('Renforce les restrictions du moteur lorsqu’elles sont disponibles. Sur Android GeckoView : JIT, WebGL, WebRTC et fonctions de capteurs.'),
+        value: s.b('isolationMode', false),
+        onChanged: (v) => sn.put('isolationMode', v),
+      ),
       ListTile(
         title: const Text('DNS sécurisé (DNS-over-HTTPS)'),
         subtitle: const Text('Non pris en charge par WebKit sur iOS (profil système requis)'),

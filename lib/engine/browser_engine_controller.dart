@@ -7,6 +7,7 @@ import '../services/adblock.dart';
 /// Configuration poussée vers le moteur natif (Gecko / WebKit / Firefox hébergé).
 class EngineConfig {
   final bool httpsOnly;
+  final bool isolationMode;
   final String dohUri; // vide = désactivé
   final bool resistFingerprinting;
   final bool adblock;
@@ -21,6 +22,7 @@ class EngineConfig {
 
   const EngineConfig({
     required this.httpsOnly,
+    this.isolationMode = false,
     required this.dohUri,
     required this.resistFingerprinting,
     required this.adblock,

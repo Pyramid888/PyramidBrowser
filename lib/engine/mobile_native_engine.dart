@@ -19,6 +19,7 @@ const _events = EventChannel('pyramid/engine/events');
 
 Map<String, dynamic> _configToMap(EngineConfig c) => {
       'httpsOnly': c.httpsOnly,
+      'isolationMode': c.isolationMode,
       'dohUri': c.dohUri,
       'resistFingerprinting': c.resistFingerprinting,
       'adblock': c.adblock,

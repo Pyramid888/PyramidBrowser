@@ -260,8 +260,13 @@ class FindResult {
 enum SecretLock { none, biometric, password }
 
 List<String> _toolbarWithBookmarks(List<String> value, List<String> defaults) {
-  const oldDefault = ['back', 'forward', 'home', 'tabs', 'menu'];
-  if (value.length == oldDefault.length && List.generate(value.length, (i) => value[i] == oldDefault[i]).every((same) => same)) {
+  const previousDefaults = [
+    ['back', 'forward', 'home', 'tabs', 'menu'],
+    ['back', 'forward', 'home', 'bookmarks', 'tabs', 'menu'],
+  ];
+  if (previousDefaults.any((candidate) =>
+      value.length == candidate.length &&
+      List.generate(value.length, (i) => value[i] == candidate[i]).every((same) => same))) {
     return defaults;
   }
   return value;
@@ -306,8 +311,8 @@ class BrowserSettings {
     this.secretLock = SecretLock.biometric,
     this.secretPasswordHash = '',
     this.secretIntroSeen = false,
-    this.themeMode = 0,
-    this.toolbarButtons = const ['back', 'forward', 'home', 'bookmarks', 'tabs', 'menu'],
+    this.themeMode = 2,
+    this.toolbarButtons = const ['back', 'forward', 'home', 'tabs', 'menu'],
     this.menuItems = const [
       'newTab', 'secret', 'bookmarks', 'history', 'downloads', 'extensions', 'find', 'desktop', 'dark', 'textSize', 'share', 'settings',
       'reader', 'translate', 'tts', 'hide', 'pdf', 'print', 'split', 'pin', 'mute', 'pip', 'videoSpeed', 'devtools', 'collections',
