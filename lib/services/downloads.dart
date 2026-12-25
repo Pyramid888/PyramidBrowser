@@ -66,7 +66,7 @@ class DownloadsNotifier extends StateNotifier<List<DownloadItem>> {
 
       final relativePath = p.relative(path, from: directory.path);
       final purpose = 'download-orphan-' + profileId + '-' + relativePath;
-      await PyramidVault.sealFile(
+      await StrasseVault.sealFile(
         clearFile: entity,
         sealedFile: File(path + '.pvlt'),
         purpose: purpose,
@@ -101,16 +101,18 @@ class DownloadsNotifier extends StateNotifier<List<DownloadItem>> {
         await repo.save(item);
       }
 
-      await PyramidVault.restoreFile(
-        sealedFile: File('${item.savePath}.pvlt'),
-        clearFile: File(item.savePath),
-        purpose: _purpose(item.id),
-      );
-      await PyramidVault.restoreFile(
-        sealedFile: File('${item.savePath}.part.pvlt'),
-        clearFile: File('${item.savePath}.part'),
-        purpose: _purpose(item.id, partial: true),
-      );
+      if (secureVault) {
+        await StrasseVault.restoreFile(
+          sealedFile: File('${item.savePath}.pvlt'),
+          clearFile: File(item.savePath),
+          purpose: _purpose(item.id),
+        );
+        await StrasseVault.restoreFile(
+          sealedFile: File('${item.savePath}.part.pvlt'),
+          clearFile: File('${item.savePath}.part'),
+          purpose: _purpose(item.id, partial: true),
+        );
+      }
 
       restored.add(
         (item.status == DownloadStatus.running || item.status == DownloadStatus.queued)
@@ -127,7 +129,7 @@ class DownloadsNotifier extends StateNotifier<List<DownloadItem>> {
     final safeProfile = p.basename(profileId.replaceAll(RegExp(r'[^A-Za-z0-9._-]'), '_'));
     final directory = Directory(p.join(support.path, 'pyramid-downloads', safeProfile));
     await directory.create(recursive: true);
-    await PyramidVault.protectPath(directory.path);
+    if (secureVault) await StrasseVault.protectPath(directory.path);
     return directory;
   }
 
@@ -149,7 +151,7 @@ class DownloadsNotifier extends StateNotifier<List<DownloadItem>> {
     final dir = await _saveDir();
     final path = _uniquePath(dir, sanitizeFileName(name));
     await File(path).writeAsBytes(bytes, flush: true);
-    await PyramidVault.protectPath(path);
+    if (secureVault) await StrasseVault.protectPath(path);
     final id = await repo.insert('pyramid-local://document', p.basename(path), path);
     final item = DownloadItem(
       id: id,
