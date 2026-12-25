@@ -125,6 +125,8 @@ jobs:
 
       - name: Test private network destination filter
         run: flutter test test/network_guard_test.dart
+      - name: Test WebView2 profile crash recovery
+        run: flutter test test/webview2_profile_vault_test.dart
 
       - name: Export release signing SHA-1 for Google OAuth
         shell: bash
