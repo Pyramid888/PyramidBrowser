@@ -171,13 +171,13 @@ class _TabsManagerPageState extends ConsumerState<TabsManagerPage> {
             decoration: BoxDecoration(color: cs.surfaceContainerHighest, borderRadius: BorderRadius.circular(30), boxShadow: const [BoxShadow(color: Color(0x33000000), blurRadius: 10)]),
             child: Row(mainAxisSize: MainAxisSize.min, children: [
               _Segment(icon: Icons.tab_rounded, label: '${st.standardCount}', selected: !_secret, color: cs.primary, onTap: () => _switch(false)),
-              _Segment(icon: Icons.visibility_off_rounded, label: '${st.secretCount}', selected: _secret, color: PyramidColors.secretAccent, onTap: () => _switch(true)),
+              _Segment(icon: Icons.visibility_off_rounded, label: '${st.secretCount}', selected: _secret, color: StrasseColors.secretAccent, onTap: () => _switch(true)),
             ]),
           ),
           const SizedBox(width: 12),
           FloatingActionButton(
             heroTag: 'newTabFab',
-            backgroundColor: _secret ? PyramidColors.secretAccent : cs.primary,
+            backgroundColor: _secret ? StrasseColors.secretAccent : cs.primary,
             foregroundColor: Colors.white,
             onPressed: () async {
               await nb.openTab(secret: _secret);

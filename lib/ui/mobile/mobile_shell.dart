@@ -289,7 +289,7 @@ class _MobileShellState extends ConsumerState<MobileShell> {
   Widget _addressBar(TabState? tab, bool secret, ThemeData theme) {
     final cs = theme.colorScheme;
     final dark = theme.brightness == Brightness.dark;
-    final fill = secret ? PyramidColors.secretSurface : (dark ? const Color(0xFF1E1E22) : Colors.white);
+    final fill = secret ? StrasseColors.secretSurface : (dark ? const Color(0xFF1E1E22) : Colors.white);
     final blocked = tab?.blockedCount ?? 0;
     final bookmarked = ref.watch(isBookmarkedProvider(tab == null || tab.showHome ? '' : tab.url)).valueOrNull ?? false;
     final nb = ref.read(browserProvider.notifier);
@@ -416,7 +416,7 @@ class _MobileShellState extends ConsumerState<MobileShell> {
                           alignment: Alignment.center,
                           decoration: BoxDecoration(
                             border: Border.all(
-                              color: secret ? PyramidColors.secretAccent : cs.onSurface,
+                              color: secret ? StrasseColors.secretAccent : cs.onSurface,
                               width: 2,
                             ),
                             borderRadius: BorderRadius.circular(7),
@@ -426,7 +426,7 @@ class _MobileShellState extends ConsumerState<MobileShell> {
                             style: TextStyle(
                               fontSize: 12,
                               fontWeight: FontWeight.w700,
-                              color: secret ? PyramidColors.secretAccent : cs.onSurface,
+                              color: secret ? StrasseColors.secretAccent : cs.onSurface,
                             ),
                           ),
                         )

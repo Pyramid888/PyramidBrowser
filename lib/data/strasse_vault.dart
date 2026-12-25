@@ -76,7 +76,12 @@ class StrasseVault {
     final support = await getApplicationSupportDirectory();
     await support.create(recursive: true);
     await protectPath(support.path);
-    final file = File(p.join(support.path, 'pyramid-vault.pvlt'));
+    final file = File(p.join(support.path, 'strasse-vault.pvlt'));
+    final legacyFile = File(p.join(support.path, 'pyramid-vault.pvlt'));
+    if (!await file.exists() && await legacyFile.exists()) {
+      await legacyFile.rename(file.path);
+      await protectPath(file.path);
+    }
     _vaultFile = file;
     return file;
   }

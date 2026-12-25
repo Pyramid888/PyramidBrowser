@@ -34,48 +34,75 @@ class WebView2ProfileVault {
     masterKey.fillRange(0, masterKey.length, 0);
   }
 
+  Future<Archive> _decodeArchiveBytes(List<int> bytes) async {
+    if (bytes.length < 17 || ascii.decode(bytes.sublist(0, 5), allowInvalid: true) != 'PVLT1') {
+      throw const FormatException('Le coffre de profil WebView2 est invalide.');
+    }
+    final iv = enc.IV(Uint8List.fromList(bytes.sublist(5, 17)));
+    final encrypted = enc.Encrypted(Uint8List.fromList(bytes.sublist(17)));
+    final clear = _encrypter.decryptBytes(encrypted, iv: iv);
+    try {
+      return ZipDecoder().decodeBytes(clear, verify: true);
+    } finally {
+      clear.fillRange(0, clear.length, 0);
+    }
+  }
+
+  Future<void> _recoverVaultFileState() async {
+    final backup = File('${vaultFile.path}.bak');
+    final temporary = File('${vaultFile.path}.tmp');
+    if (!await vaultFile.exists() && await backup.exists()) {
+      await backup.rename(vaultFile.path);
+    }
+    if (await temporary.exists()) await temporary.delete();
+    if (await vaultFile.exists() && await backup.exists()) {
+      try {
+        await _decodeArchiveBytes(await vaultFile.readAsBytes());
+        await backup.delete();
+      } catch (_) {
+        await vaultFile.delete();
+        await backup.rename(vaultFile.path);
+      }
+    }
+  }
+
   Future<void> restore() async {
+    await _recoverVaultFileState();
+
     if (await _directoryHasFiles(profileDirectory)) {
       await seal();
     } else if (await profileDirectory.exists()) {
       await profileDirectory.delete(recursive: true);
     }
 
-    if (await vaultFile.exists()) {
-      final bytes = await vaultFile.readAsBytes();
-      if (bytes.length < 17 || ascii.decode(bytes.sublist(0, 5), allowInvalid: true) != 'PVLT1') {
-        throw const FormatException('Le coffre de profil WebView2 est invalide.');
-      }
-      final iv = enc.IV(Uint8List.fromList(bytes.sublist(5, 17)));
-      final encrypted = enc.Encrypted(Uint8List.fromList(bytes.sublist(17)));
-      final clear = _encrypter.decryptBytes(encrypted, iv: iv);
-      final archive = ZipDecoder().decodeBytes(clear, verify: true);
+    if (!await vaultFile.exists()) {
+      await profileDirectory.create(recursive: true);
+      return;
+    }
 
-      if (await profileDirectory.exists()) {
-        await profileDirectory.delete(recursive: true);
+    final archive = await _decodeArchiveBytes(await vaultFile.readAsBytes());
+    if (await profileDirectory.exists()) {
+      await profileDirectory.delete(recursive: true);
+    }
+    await profileDirectory.create(recursive: true);
+    for (final entry in archive) {
+      if (!entry.isFile) continue;
+      final name = entry.name.replaceAll('\\\\', '/');
+      if (name.startsWith('/') || name.split('/').contains('..')) {
+        throw const FormatException('Le coffre WebView2 contient un chemin non valide.');
       }
-      await profileDirectory.create(recursive: true);
-      for (final entry in archive) {
-        if (!entry.isFile) continue;
-        final name = entry.name.replaceAll('\\', '/');
-        if (name.startsWith('/') || name.split('/').contains('..')) {
-          throw const FormatException('Le coffre WebView2 contient un chemin non valide.');
-        }
-        final destination = p.normalize(p.join(profileDirectory.path, name));
-        if (!p.isWithin(profileDirectory.path, destination)) {
-          throw const FormatException('Le coffre WebView2 contient un chemin hors profil.');
-        }
-        final file = File(destination);
-        await file.parent.create(recursive: true);
-        final data = entry.content;
-        if (data is List<int>) {
-          await file.writeAsBytes(data, flush: true);
-        } else {
-          throw const FormatException('Un fichier du coffre WebView2 ne peut pas être décodé.');
-        }
+      final destination = p.normalize(p.join(profileDirectory.path, name));
+      if (!p.isWithin(profileDirectory.path, destination)) {
+        throw const FormatException('Le coffre WebView2 contient un chemin hors profil.');
       }
-    } else {
-      await profileDirectory.create(recursive: true);
+      final file = File(destination);
+      await file.parent.create(recursive: true);
+      final data = entry.content;
+      if (data is List<int>) {
+        await file.writeAsBytes(data, flush: true);
+      } else {
+        throw const FormatException('Un fichier du coffre WebView2 ne peut pas être décodé.');
+      }
     }
   }
 
@@ -111,12 +138,22 @@ class WebView2ProfileVault {
 
       await vaultFile.parent.create(recursive: true);
       final temporary = File('${vaultFile.path}.tmp');
+      final backup = File('${vaultFile.path}.bak');
       if (await temporary.exists()) await temporary.delete();
       await temporary.writeAsBytes(payload, flush: true);
-      if (await vaultFile.exists()) await vaultFile.delete();
-      await temporary.rename(vaultFile.path);
-    } else if (await vaultFile.exists()) {
-      await vaultFile.delete();
+      await _decodeArchiveBytes(await temporary.readAsBytes());
+
+      if (await backup.exists()) await backup.delete();
+      if (await vaultFile.exists()) await vaultFile.rename(backup.path);
+      try {
+        await temporary.rename(vaultFile.path);
+        if (await backup.exists()) await backup.delete();
+      } catch (_) {
+        if (!await vaultFile.exists() && await backup.exists()) {
+          await backup.rename(vaultFile.path);
+        }
+        rethrow;
+      }
     }
 
     await profileDirectory.delete(recursive: true);

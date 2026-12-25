@@ -305,7 +305,7 @@ class _TabStrip extends ConsumerWidget {
     final st = ref.watch(browserProvider);
     final nb = ref.read(browserProvider.notifier);
     final dark = Theme.of(context).brightness == Brightness.dark;
-    final bg = dark ? PyramidColors.stripDark : PyramidColors.stripLight;
+    final bg = dark ? StrasseColors.stripDark : StrasseColors.stripLight;
     return Container(
       height: 42,
       color: bg,
@@ -441,10 +441,10 @@ class _TabItemState extends ConsumerState<_TabItem> {
     final dark = Theme.of(context).brightness == Brightness.dark;
     final cs = Theme.of(context).colorScheme;
     final sel = widget.selected;
-    final base = dark ? PyramidColors.toolbarDark : PyramidColors.toolbarLight;
+    final base = dark ? StrasseColors.toolbarDark : StrasseColors.toolbarLight;
     final color = sel ? base : (_hover ? (dark ? Colors.white10 : Colors.black12) : Colors.transparent);
     final nb = ref.read(browserProvider.notifier);
-    final accent = t.isSecret ? PyramidColors.secretAccent : (widget.group != null ? Color(widget.group!.color) : (sel ? cs.primary : null));
+    final accent = t.isSecret ? StrasseColors.secretAccent : (widget.group != null ? Color(widget.group!.color) : (sel ? cs.primary : null));
     final tile = MouseRegion(
       onEnter: (_) => setState(() => _hover = true),
       onExit: (_) => setState(() => _hover = false),
@@ -559,7 +559,7 @@ class _VerticalTabs extends ConsumerWidget {
     }
     return Container(
       width: 250,
-      color: dark ? PyramidColors.toolbarDark : PyramidColors.toolbarLight,
+      color: dark ? StrasseColors.toolbarDark : StrasseColors.toolbarLight,
       child: Column(children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(14, 8, 6, 0),
@@ -584,7 +584,7 @@ class _AppBarDesktop extends ConsumerWidget {
     final nb = ref.read(browserProvider.notifier);
     return Container(
       height: 42,
-      color: dark ? PyramidColors.stripDark : PyramidColors.stripLight,
+      color: dark ? StrasseColors.stripDark : StrasseColors.stripLight,
       child: Row(children: [
         const SizedBox(width: 12),
         FaviconView(url: tab.url, size: 18),
@@ -740,7 +740,7 @@ class _NavBar extends ConsumerWidget {
     final right = ids.where((i) => !left.contains(i)).toList();
     return Container(
       height: 46,
-      color: dark ? PyramidColors.toolbarDark : PyramidColors.toolbarLight,
+      color: dark ? StrasseColors.toolbarDark : StrasseColors.toolbarLight,
       padding: const EdgeInsets.symmetric(horizontal: 6),
       child: Row(children: [
         for (final i in left) nav(i),
@@ -957,7 +957,7 @@ class _AwesomeBarState extends ConsumerState<_AwesomeBar> {
       child: Container(
         height: 36,
         decoration: BoxDecoration(
-          color: dark ? PyramidColors.stripDark : const Color(0xFFEFEFF4),
+          color: dark ? StrasseColors.stripDark : const Color(0xFFEFEFF4),
           borderRadius: BorderRadius.circular(18),
           border: Border.all(color: _focus.hasFocus ? cs.primary : Colors.transparent, width: 2),
         ),
@@ -1051,7 +1051,7 @@ class _BookmarksBar extends ConsumerWidget {
     final dark = Theme.of(context).brightness == Brightness.dark;
     return Container(
       height: 32,
-      color: dark ? PyramidColors.toolbarDark : PyramidColors.toolbarLight,
+      color: dark ? StrasseColors.toolbarDark : StrasseColors.toolbarLight,
       padding: const EdgeInsets.symmetric(horizontal: 8),
       child: items.when(
         loading: () => const SizedBox.shrink(),
@@ -1108,7 +1108,7 @@ class _SidebarRail extends ConsumerWidget {
         );
     return Container(
       width: 46,
-      color: dark ? PyramidColors.toolbarDark : PyramidColors.toolbarLight,
+      color: dark ? StrasseColors.toolbarDark : StrasseColors.toolbarLight,
       child: Column(children: [
         const SizedBox(height: 6),
         btn('tabs', Icons.tab_rounded, 'Onglets'),

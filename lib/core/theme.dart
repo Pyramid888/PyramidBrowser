@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-class PyramidColors {
+class StrasseColors {
   // Mobile (esprit One UI)
   static const blue = Color(0xFF4D9CFF);
   static const mobileBgLight = Color(0xFFF2F2F7);
@@ -21,50 +21,50 @@ class PyramidColors {
 
 ThemeData mobileTheme(Brightness b, {bool secret = false}) {
   if (secret) {
-    final scheme = ColorScheme.fromSeed(seedColor: PyramidColors.secretAccent, brightness: Brightness.dark)
-        .copyWith(surface: PyramidColors.secretBg, primary: PyramidColors.secretAccent);
+    final scheme = ColorScheme.fromSeed(seedColor: StrasseColors.secretAccent, brightness: Brightness.dark)
+        .copyWith(surface: StrasseColors.secretBg, primary: StrasseColors.secretAccent);
     return ThemeData(
       useMaterial3: true,
       colorScheme: scheme,
-      scaffoldBackgroundColor: PyramidColors.secretBg,
-      canvasColor: PyramidColors.secretBg,
+      scaffoldBackgroundColor: StrasseColors.secretBg,
+      canvasColor: StrasseColors.secretBg,
       dividerColor: Colors.white12,
-      appBarTheme: const AppBarTheme(backgroundColor: PyramidColors.secretBg, elevation: 0),
+      appBarTheme: const AppBarTheme(backgroundColor: StrasseColors.secretBg, elevation: 0),
     );
   }
   final dark = b == Brightness.dark;
-  final scheme = ColorScheme.fromSeed(seedColor: PyramidColors.blue, brightness: b).copyWith(
-    primary: PyramidColors.blue,
-    surface: dark ? PyramidColors.mobileBgDark : PyramidColors.mobileBgLight,
+  final scheme = ColorScheme.fromSeed(seedColor: StrasseColors.blue, brightness: b).copyWith(
+    primary: StrasseColors.blue,
+    surface: dark ? StrasseColors.mobileBgDark : StrasseColors.mobileBgLight,
   );
   return ThemeData(
     useMaterial3: true,
     colorScheme: scheme,
-    scaffoldBackgroundColor: dark ? PyramidColors.mobileBgDark : PyramidColors.mobileBgLight,
-    canvasColor: dark ? PyramidColors.mobileBgDark : PyramidColors.mobileBgLight,
+    scaffoldBackgroundColor: dark ? StrasseColors.mobileBgDark : StrasseColors.mobileBgLight,
+    canvasColor: dark ? StrasseColors.mobileBgDark : StrasseColors.mobileBgLight,
     appBarTheme: AppBarTheme(
-      backgroundColor: dark ? PyramidColors.mobileBgDark : PyramidColors.mobileBgLight,
+      backgroundColor: dark ? StrasseColors.mobileBgDark : StrasseColors.mobileBgLight,
       elevation: 0,
       scrolledUnderElevation: 0,
     ),
     switchTheme: SwitchThemeData(
       thumbColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? Colors.white : null),
-      trackColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? PyramidColors.blue : null),
+      trackColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? StrasseColors.blue : null),
     ),
   );
 }
 
 ThemeData desktopTheme(Brightness b) {
   final dark = b == Brightness.dark;
-  final scheme = ColorScheme.fromSeed(seedColor: PyramidColors.violet, brightness: b).copyWith(
-    primary: dark ? const Color(0xFF69B7FF) : PyramidColors.violet,
-    surface: dark ? PyramidColors.toolbarDark : PyramidColors.toolbarLight,
+  final scheme = ColorScheme.fromSeed(seedColor: StrasseColors.violet, brightness: b).copyWith(
+    primary: dark ? const Color(0xFF69B7FF) : StrasseColors.violet,
+    surface: dark ? StrasseColors.toolbarDark : StrasseColors.toolbarLight,
   );
   return ThemeData(
     useMaterial3: true,
     colorScheme: scheme,
     scaffoldBackgroundColor: dark ? const Color(0xFF0B0D12) : const Color(0xFFF7F9FC),
-    canvasColor: dark ? PyramidColors.toolbarDark : PyramidColors.toolbarLight,
+    canvasColor: dark ? StrasseColors.toolbarDark : StrasseColors.toolbarLight,
     dividerColor: dark ? Colors.white12 : Colors.black12,
     visualDensity: VisualDensity.compact,
     tooltipTheme: const TooltipThemeData(waitDuration: Duration(milliseconds: 500)),
