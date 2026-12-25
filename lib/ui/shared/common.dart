@@ -303,6 +303,23 @@ class ShieldPanel extends ConsumerWidget {
           value: s.httpsOnly,
           onChanged: (v) => sn.update((x) => x.copyWith(httpsOnly: v)),
         ),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          secondary: const Icon(Icons.security_rounded),
+          title: const Text('Mode Isolement'),
+          subtitle: Text(
+            s.b('isolationMode', false)
+                ? 'Restrictions supplémentaires actives pour les pages web.'
+                : 'Renforce les restrictions JavaScript, WebGL, WebRTC et les accès locaux lorsque le moteur le permet.',
+          ),
+          value: s.b('isolationMode', false),
+          onChanged: (value) => sn.put('isolationMode', value),
+        ),
+        const SizedBox(height: 8),
+        Text(
+          'Sur Android, GeckoView peut désactiver le JIT, WebGL et WebRTC. Sur iOS, les interfaces WebGL, WebRTC et certains capteurs sont neutralisés au niveau de la page ; WKWebView ne permet pas de désactiver son JIT. Sur Windows, certains réglages nécessitent un redémarrage du moteur.',
+          style: Theme.of(context).textTheme.bodySmall,
+        ),
         Align(
           alignment: Alignment.centerLeft,
           child: TextButton.icon(
