@@ -107,12 +107,24 @@ class WebView2WindowsEngine implements BrowserEngineController {
     _runtimeVersion = version;
 
     final support = await getApplicationSupportDirectory();
+    final profileKey = await KeyVault.readOrCreateBrowserMasterKey();
     _profileVault = WebView2ProfileVault(
       profileDirectory: Directory(p.join(support.path, 'webview2-profile')),
       vaultFile: File(p.join(support.path, 'webview2-profile.pvlt')),
-      masterKey: await KeyVault.readOrCreateBrowserMasterKey(),
+      masterKey: profileKey,
     );
-    await _profileVault!.restore();
+    try {
+      await _profileVault!.restore();
+    } on FormatException {
+      final legacyArchive = File('${_profileVault!.vaultFile.path}.legacy-vault');
+      if (await _profileVault!.vaultFile.exists() && !await legacyArchive.exists()) {
+        await _profileVault!.vaultFile.rename(legacyArchive.path);
+      }
+      await _profileVault!.profileDirectory.create(recursive: true);
+      _events.add(const EngineNotice(
+        'Un ancien profil chiffré avec StrasseVault a été conservé pour migration ; un profil standard séparé a été créé.',
+      ));
+    }
 
     _privateRoot = Directory(p.join(support.path, 'webview2-private'));
     if (await _privateRoot!.exists()) await _privateRoot!.delete(recursive: true);
@@ -163,12 +175,21 @@ class WebView2WindowsEngine implements BrowserEngineController {
     final directoryName = sha256.convert(utf8.encode(containerId)).toString().substring(0, 24);
     final root = Directory(p.join(support.path, 'webview2-containers'));
     final profileDirectory = Directory(p.join(root.path, directoryName));
+    final containerKey = await KeyVault.readOrCreateBrowserMasterKey();
     final vault = WebView2ProfileVault(
       profileDirectory: profileDirectory,
       vaultFile: File(p.join(root.path, '$directoryName.pvlt')),
-      masterKey: await KeyVault.readOrCreateBrowserMasterKey(),
+      masterKey: containerKey,
     );
-    await vault.restore();
+    try {
+      await vault.restore();
+    } on FormatException {
+      final legacyArchive = File('${vault.vaultFile.path}.legacy-vault');
+      if (await vault.vaultFile.exists() && !await legacyArchive.exists()) {
+        await vault.vaultFile.rename(legacyArchive.path);
+      }
+      await profileDirectory.create(recursive: true);
+    }
 
     final environment = await _createEnvironment(profileDirectory.path);
     _containerVaults[containerId] = vault;

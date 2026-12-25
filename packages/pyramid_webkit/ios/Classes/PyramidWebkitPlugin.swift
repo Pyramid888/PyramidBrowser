@@ -149,11 +149,10 @@ final class WebTab: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMessag
         }
 
         let parts = host.split(separator: ".", omittingEmptySubsequences: false)
-        if parts.count == 4, let values = parts.map({ Int($0) }).enumerated().reduce(into: [Int](), { result, item in
-            if (0...255).contains(item.element) { result.append(item.element) }
-        }) as [Int]?, values.count == 4 {
-            let a = values[0]
-            let b = values[1]
+        if parts.count == 4,
+           let a = Int(parts[0]), let b = Int(parts[1]),
+           let c = Int(parts[2]), let d = Int(parts[3]),
+           [a, b, c, d].allSatisfy({ (0...255).contains($0) }) {
             return a == 0 || a == 10 || a == 127 ||
                 (a == 169 && b == 254) ||
                 (a == 172 && (16...31).contains(b)) ||
@@ -740,14 +739,24 @@ public class PyramidWebkitPlugin: NSObject, FlutterPlugin, FlutterStreamHandler 
             uc.addUserScript(WKUserScript(source: cfg.fingerprintScript, injectionTime: .atDocumentStart, forMainFrameOnly: false))
         }
         if cfg.isolationMode {
-            uc.addUserScript(
-                WKUserScript(
-                    source: Self.isolationScript,
-                    injectionTime: .atDocumentStart,
-                    forMainFrameOnly: false,
-                    in: .page
+            if #available(iOS 14.0, *) {
+                uc.addUserScript(
+                    WKUserScript(
+                        source: Self.isolationScript,
+                        injectionTime: .atDocumentStart,
+                        forMainFrameOnly: false,
+                        in: .page
+                    )
                 )
-            )
+            } else {
+                uc.addUserScript(
+                    WKUserScript(
+                        source: Self.isolationScript,
+                        injectionTime: .atDocumentStart,
+                        forMainFrameOnly: false
+                    )
+                )
+            }
         }
         if cfg.adblock {
             if !cfg.probeScript.isEmpty {
