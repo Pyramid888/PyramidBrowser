@@ -29,6 +29,9 @@ class KeyVault {
     ),
   );
   static const _keyName = 'pyramid_db_key_v1';
+  static const _browserKeyName = 'strasse_browser_device_key_v1';
+  static const _vaultQuickUnlockKeyName = 'strasse_vault_quick_unlock_v1';
+  static const _splitMigrationKeyName = 'strasse_data_split_migration_v1';
 
   static const _vaultDeviceSecretName = 'pyramid_vault_device_secret_v2';
   static const _biometricUnlockName = 'pyramid_vault_biometric_unlock_v1';
@@ -160,6 +163,161 @@ class KeyVault {
       output[index] = int.parse(hex.substring(index * 2, index * 2 + 2), radix: 16);
     }
     return output;
+  }
+
+
+  static Future<Uint8List> readOrCreateBrowserMasterKey() async {
+    final stored = await _storage.read(key: _browserKeyName);
+    if (stored != null) {
+      final bytes = base64Decode(stored);
+      if (bytes.length != 32) {
+        bytes.fillRange(0, bytes.length, 0);
+        throw StateError('La clé locale de StrasseBrowser est corrompue.');
+      }
+      final result = Uint8List.fromList(bytes);
+      bytes.fillRange(0, bytes.length, 0);
+      return result;
+    }
+
+    final bytes = Uint8List.fromList(
+      List<int>.generate(32, (_) => Random.secure().nextInt(256)),
+    );
+    try {
+      await _storage.write(key: _browserKeyName, value: base64Encode(bytes));
+      final storedAgain = await _storage.read(key: _browserKeyName);
+      if (storedAgain == null) {
+        throw StateError('La clé locale de StrasseBrowser n’a pas pu être enregistrée.');
+      }
+      final verify = base64Decode(storedAgain);
+      final valid = verify.length == 32 && _constantTimeEquals(bytes, verify);
+      verify.fillRange(0, verify.length, 0);
+      if (!valid) {
+        throw StateError('La clé locale de StrasseBrowser n’a pas pu être vérifiée.');
+      }
+      return Uint8List.fromList(bytes);
+    } finally {
+      bytes.fillRange(0, bytes.length, 0);
+    }
+  }
+
+  static Future<Uint8List?> readLegacyMasterKey() async {
+    final hex = await _storage.read(key: _keyName);
+    if (hex == null) return null;
+    if (hex.length != 64 || !RegExp(r'^[0-9a-fA-F]{64}
+
+  static String hex(Uint8List key) =>
+      key.map((byte) => byte.toRadixString(16).padLeft(2, '0')).join();
+}
+
+class FieldCipher {
+  bool enabled;
+  enc.Encrypter? _encrypter;
+  static final Random _random = Random.secure();
+
+  FieldCipher._(this.enabled, this._encrypter);
+
+  factory FieldCipher.create(Uint8List key) {
+    final keyCopy = Uint8List.fromList(key);
+    final encrypter = enc.Encrypter(
+      enc.AES(enc.Key(keyCopy), mode: enc.AESMode.gcm),
+    );
+    return FieldCipher._(true, encrypter);
+  }
+
+  void dispose() {
+    enabled = false;
+    _encrypter = null;
+  }
+
+  String encrypt(String plaintext) {
+    if (!enabled || _encrypter == null) {
+      throw StateError('PyramidVault est verrouillé.');
+    }
+    if (plaintext.isEmpty) return plaintext;
+    final iv = enc.IV(Uint8List.fromList(
+      List<int>.generate(12, (_) => _random.nextInt(256)),
+    ));
+    final encrypted = _encrypter!.encryptBytes(utf8.encode(plaintext), iv: iv);
+    return 'v1:' + base64Encode([...iv.bytes, ...encrypted.bytes]);
+  }
+
+  String decrypt(String stored) {
+    if (!enabled || _encrypter == null) {
+      throw StateError('PyramidVault est verrouillé.');
+    }
+    if (!stored.startsWith('v1:')) return stored;
+    try {
+      final raw = base64Decode(stored.substring(3));
+      if (raw.length < 28) throw const FormatException('Données chiffrées tronquées.');
+      final iv = enc.IV(Uint8List.fromList(raw.sublist(0, 12)));
+      final payload = enc.Encrypted(Uint8List.fromList(raw.sublist(12)));
+      return utf8.decode(_encrypter!.decryptBytes(payload, iv: iv));
+    } catch (_) {
+      throw const FormatException('Données chiffrées invalides ou altérées.');
+    }
+  }
+}
+).hasMatch(hex)) {
+      throw StateError('La clé historique de la base est corrompue. Elle n’a pas été remplacée.');
+    }
+    final result = Uint8List(32);
+    for (var index = 0; index < 32; index++) {
+      result[index] = int.parse(hex.substring(index * 2, index * 2 + 2), radix: 16);
+    }
+    return result;
+  }
+
+  static Future<void> storeVaultQuickUnlockKey(Uint8List key) async {
+    if (key.length != 32) {
+      throw const FormatException('La clé de déverrouillage rapide StrasseVault doit contenir 32 octets.');
+    }
+    final encoded = base64Encode(key);
+    if (_hasBiometricSecureStore) {
+      await _biometricStorage.write(key: _vaultQuickUnlockKeyName, value: encoded);
+      final check = await _biometricStorage.read(key: _vaultQuickUnlockKeyName);
+      if (check == null || check != encoded) {
+        throw StateError('La clé biométrique StrasseVault n’a pas pu être vérifiée.');
+      }
+      return;
+    }
+    await _storage.write(key: _vaultQuickUnlockKeyName, value: encoded);
+  }
+
+  static Future<Uint8List?> readVaultQuickUnlockKey({bool biometric = true}) async {
+    final stored = biometric && _hasBiometricSecureStore
+        ? await _biometricStorage.read(key: _vaultQuickUnlockKeyName)
+        : await _storage.read(key: _vaultQuickUnlockKeyName);
+    if (stored == null) return null;
+    final bytes = base64Decode(stored);
+    if (bytes.length != 32) {
+      bytes.fillRange(0, bytes.length, 0);
+      throw StateError('La clé de déverrouillage rapide StrasseVault est corrompue.');
+    }
+    final result = Uint8List.fromList(bytes);
+    bytes.fillRange(0, bytes.length, 0);
+    return result;
+  }
+
+  static Future<void> deleteVaultQuickUnlockKey() async {
+    await _storage.delete(key: _vaultQuickUnlockKeyName);
+    if (_hasBiometricSecureStore) {
+      await _biometricStorage.delete(key: _vaultQuickUnlockKeyName);
+    }
+  }
+
+  static Future<bool> dataSplitMigrationComplete() async =>
+      await _storage.read(key: _splitMigrationKeyName) == 'true';
+
+  static Future<void> markDataSplitMigrationComplete() =>
+      _storage.write(key: _splitMigrationKeyName, value: 'true');
+
+  static bool _constantTimeEquals(List<int> a, List<int> b) {
+    if (a.length != b.length) return false;
+    var difference = 0;
+    for (var i = 0; i < a.length; i++) {
+      difference |= a[i] ^ b[i];
+    }
+    return difference == 0;
   }
 
   static Future<void> eraseLegacyMasterKey() => _storage.delete(key: _keyName);
