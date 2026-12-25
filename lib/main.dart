@@ -26,5 +26,5 @@ Future<void> main(List<String> args) async {
       await windowManager.focus();
     });
   }
-  runApp(const ProviderScope(child: PyramidApp()));
+  runApp(const ProviderScope(child: StrasseBrowserApp()));
 }

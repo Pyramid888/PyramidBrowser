@@ -22,13 +22,13 @@ class LaunchArgs {
   static String? appUrl;
 }
 
-class PyramidApp extends StatefulWidget {
-  const PyramidApp({super.key});
+class StrasseBrowserApp extends StatefulWidget {
+  const StrasseBrowserApp({super.key});
   @override
-  State<PyramidApp> createState() => _PyramidAppState();
+  State<StrasseBrowserApp> createState() => _StrasseBrowserAppState();
 }
 
-class _PyramidAppState extends State<PyramidApp> {
+class _StrasseBrowserAppState extends State<StrasseBrowserApp> {
   final ValueNotifier<String> _status = ValueNotifier<String>('Démarrage…');
   final TextEditingController _passphrase = TextEditingController();
   final TextEditingController _confirmation = TextEditingController();
