@@ -505,6 +505,7 @@ class StrasseVault {
     required File sealedFile,
     required File clearFile,
     required String purpose,
+    Uint8List? rootKeyOverride,
   }) async {
     final sealedBackup = File(sealedFile.path + '.bak');
     final temporary = File(clearFile.path + '.restore.tmp');
@@ -529,7 +530,7 @@ class StrasseVault {
     }
     if (!await sealedFile.exists()) return;
 
-    final rootKey = requireMasterKey();
+    final rootKey = rootKeyOverride == null ? requireMasterKey() : Uint8List.fromList(rootKeyOverride);
     final input = await sealedFile.open();
     final output = await temporary.open(mode: FileMode.write);
     var outputClosed = false;
@@ -614,9 +615,10 @@ class StrasseVault {
     required File clearFile,
     required File sealedFile,
     required String purpose,
+    Uint8List? rootKeyOverride,
   }) async {
     if (!await clearFile.exists()) return;
-    final rootKey = requireMasterKey();
+    final rootKey = rootKeyOverride == null ? requireMasterKey() : Uint8List.fromList(rootKeyOverride);
     final salt = _randomBytes(16);
     final encrypter = await _fileEncrypter(rootKey, salt, purpose);
     final input = await clearFile.open();

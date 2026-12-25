@@ -243,6 +243,28 @@ class AppDatabase extends _$AppDatabase {
     );
   }
 
+
+  static Future<AppDatabase> openLegacyWithKey(Uint8List key, {String profile = 'default'}) async {
+    final dir = await getApplicationSupportDirectory();
+    await dir.create(recursive: true);
+    await StrasseVault.protectPath(dir.path);
+    final file = File(p.join(dir.path, profile == 'default' ? 'pyramid.db' : 'pyramid_$profile.db'));
+    final sealedFile = File('${file.path}.pvlt');
+    await StrasseVault.restoreFile(
+      sealedFile: sealedFile,
+      clearFile: file,
+      purpose: 'drift-database-$profile',
+      rootKeyOverride: key,
+    );
+    return _openDatabaseFile(
+      key,
+      file: file,
+      sealedFile: sealedFile,
+      profile: 'legacy-$profile',
+      sealOnClose: false,
+    );
+  }
+
   static Future<AppDatabase> openStandard(Uint8List key, {String profile = 'default'}) async {
     final dir = await getApplicationSupportDirectory();
     await dir.create(recursive: true);
