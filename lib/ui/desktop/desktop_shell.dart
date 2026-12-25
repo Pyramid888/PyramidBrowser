@@ -14,6 +14,7 @@ import '../mobile/toolbar_editor.dart';
 import '../shared/actions.dart';
 import '../shared/banners.dart';
 import '../shared/common.dart';
+import '../shared/vault_access.dart';
 import '../shared/home_view.dart';
 import '../shared/panels.dart';
 import '../shared/settings_view.dart';
@@ -97,7 +98,9 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
       case 'verticalTabs':
         ref.read(settingsProvider.notifier).put('verticalTabs', !ref.read(settingsProvider).b('verticalTabs', false));
       case 'secret':
-        await nb.openTab(secret: true);
+        if (await ensureVaultAccess(context, ref)) {
+          await nb.setSecretView(true);
+        }
       case 'textSize':
         await nb.changeZoom(0.1);
       case 'bookmarks':
@@ -130,7 +133,7 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
     final cm = custom is Map ? Map<String, dynamic>.from(custom) : <String, dynamic>{};
     final actions = <String, VoidCallback>{
       'newTab': () => nb.openTab(),
-      'privateTab': () => nb.openTab(secret: true),
+      'privateTab': () => _runAction('secret'),
       'closeTab': () {
         if (tab != null) nb.closeTab(tab.id);
       },

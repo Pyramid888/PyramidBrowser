@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart' hide Text, Actions;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:local_auth/local_auth.dart';
 import '../../core/theme.dart';
 import '../../data/models.dart';
 import '../../services/i18n.dart';
@@ -9,6 +8,7 @@ import '../../state/providers.dart';
 import '../shared/actions.dart';
 import '../shared/common.dart';
 import '../shared/settings_view.dart';
+import '../shared/vault_access.dart';
 import 'mobile_menu.dart';
 import 'mobile_pages.dart';
 import 'mobile_tabs.dart';
@@ -109,33 +109,6 @@ class MobileActions {
 }
 
 // ---------------------------------------------------------------------------------- Mode Secret
-Future<bool> _authenticate(BuildContext context, WidgetRef ref) async {
-  final s = ref.read(settingsProvider);
-  if (ref.read(secretUnlockedProvider)) return true;
-  switch (s.secretLock) {
-    case SecretLock.none:
-      return true;
-    case SecretLock.biometric:
-      try {
-        final auth = LocalAuthentication();
-        final supported = await auth.isDeviceSupported();
-        if (!supported) return true;
-        return await auth.authenticate(
-          localizedReason: 'Déverrouillez le Mode Secret',
-          options: const AuthenticationOptions(stickyAuth: true),
-        );
-      } catch (_) {
-        return false;
-      }
-    case SecretLock.password:
-      final pw = await promptText(context, 'Mot de passe du Mode Secret', obscure: true);
-      if (pw == null) return false;
-      final ok = hashPassword(pw) == s.secretPasswordHash;
-      if (!ok) toast(ref, 'Mot de passe incorrect');
-      return ok;
-  }
-}
-
 Future<void> enterSecretMode(BuildContext context, WidgetRef ref) async {
   final nb = ref.read(browserProvider.notifier);
   if (ref.read(browserProvider).secretView) {
@@ -143,22 +116,19 @@ Future<void> enterSecretMode(BuildContext context, WidgetRef ref) async {
     return;
   }
   if (!ref.read(settingsProvider).secretIntroSeen) {
-    final go = await Navigator.of(context).push<bool>(MaterialPageRoute(builder: (_) => const SecretIntroPage()));
-    if (go != true) return;
+    final go = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(builder: (_) => const SecretIntroPage()),
+    );
+    if (go != true || !context.mounted) return;
     ref.read(settingsProvider.notifier).update((x) => x.copyWith(secretIntroSeen: true));
   }
   if (!context.mounted) return;
-  final ok = await _authenticate(context, ref);
-  if (!ok) return;
-  ref.read(secretUnlockedProvider.notifier).state = true;
+  if (!await ensureVaultAccess(context, ref)) return;
   await nb.setSecretView(true);
 }
 
-Future<bool> authenticateForSecret(BuildContext context, WidgetRef ref) async {
-  final ok = await _authenticate(context, ref);
-  if (ok) ref.read(secretUnlockedProvider.notifier).state = true;
-  return ok;
-}
+Future<bool> authenticateForSecret(BuildContext context, WidgetRef ref) =>
+    ensureVaultAccess(context, ref);
 
 class SecretIntroPage extends StatelessWidget {
   const SecretIntroPage({super.key});
@@ -175,11 +145,11 @@ class SecretIntroPage extends StatelessWidget {
               const SizedBox(height: 18),
               Text('Gardez votre navigation privée et sûre', style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w700)),
               const SizedBox(height: 18),
-              const Text("Le Mode Secret offre la même navigation qu'habituellement, avec une protection supplémentaire.", style: TextStyle(height: 1.5, color: Colors.white70)),
+              const Text("L'espace StrasseVault est séparé du navigateur standard et protégé par une clé indépendante.", style: TextStyle(height: 1.5, color: Colors.white70)),
               const SizedBox(height: 8),
-              const Text("Les cookies et l'historique des sites visités sont isolés et effacés dès que tous vos onglets secrets sont fermés.", style: TextStyle(height: 1.5, color: Colors.white70)),
+              const Text("Les données enregistrées dans le coffre sont chiffrées séparément. Les onglets privés utilisent aussi une session de navigation distincte.", style: TextStyle(height: 1.5, color: Colors.white70)),
               const SizedBox(height: 8),
-              const Text("Les pages ajoutées aux favoris ou téléchargées restent sur l'appareil.", style: TextStyle(height: 1.5, color: Colors.white70)),
+              const Text("Les mots de passe, favoris secrets et téléchargements scellés ne sont accessibles qu'après déverrouillage du coffre.", style: TextStyle(height: 1.5, color: Colors.white70)),
               const SizedBox(height: 18),
               const Text("Lorsque vous utilisez le Mode Secret, vos activités peuvent rester visibles par :", style: TextStyle(height: 1.5, color: Colors.white70)),
               const Text("• les sites web que vous visitez et votre fournisseur d'accès", style: TextStyle(height: 1.5, color: Colors.white70)),

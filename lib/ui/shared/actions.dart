@@ -13,6 +13,7 @@ import 'common.dart';
 import 'feature_panels.dart';
 import 'panels.dart';
 import 'settings_view.dart';
+import 'vault_access.dart';
 
 class ActionDef {
   final String id;
@@ -204,7 +205,13 @@ class Actions {
           _closeAllPanels(context);
         }));
       case 'downloads':
-        await showPanel(context, tr('Téléchargements'), const DownloadsPanel());
+        final secureDownloads = ref.read(browserProvider).secretView;
+        if (secureDownloads && !await ensureVaultAccess(context, ref)) return;
+        await showPanel(
+          context,
+          tr('Téléchargements'),
+          DownloadsPanel(secure: secureDownloads),
+        );
       case 'extensions':
         await showPanel(context, tr('Extensions'), const ExtensionsPanel());
       case 'settings':
@@ -281,7 +288,10 @@ class Actions {
           toast(ref, 'Export PDF indisponible sur cette page');
         } else {
           final name = '${(tab!.title.isEmpty ? hostOf(tab!.url) : tab!.title).replaceAll(RegExp(r'[^\w\- ]'), '_')}.pdf';
-          final path = await ref.read(downloadsProvider.notifier).saveBytes(name, bytes);
+          final notifier = tab!.isSecret
+              ? ref.read(vaultDownloadsProvider.notifier)
+              : ref.read(downloadsProvider.notifier);
+          final path = await notifier.saveBytes(name, bytes);
           toast(ref, 'PDF enregistré');
           await OpenFilex.open(path);
         }
@@ -343,9 +353,11 @@ class Actions {
           await addToCollectionFlow(context, ref, 'link', tab!.title, tab!.url);
         }
       case 'passwords':
+        if (!await ensureVaultAccess(context, ref)) return;
         await showPanel(context, tr('Mots de passe'), const PasswordsPanel());
       case 'savePassword':
         if (!hasPage) return need();
+        if (!await ensureVaultAccess(context, ref)) return;
         final cred = await tools.readLogin(tab!.id);
         if (cred == null) {
           toast(ref, 'Saisissez d\'abord vos identifiants dans le formulaire');
@@ -356,8 +368,10 @@ class Actions {
         }
       case 'fill':
         if (!hasPage) return need();
+        if (!await ensureVaultAccess(context, ref)) return;
         await fill(context, ref, tab);
       case 'autofill':
+        if (!await ensureVaultAccess(context, ref)) return;
         await showPanel(context, tr('Adresses et cartes'), const AutofillPanel());
       case 'notes':
         await showPanel(context, tr('Notes rapides'), const NotesPanel());
