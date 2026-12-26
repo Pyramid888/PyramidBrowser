@@ -195,6 +195,23 @@ class BrowserNotifier extends StateNotifier<BrowserState> {
   }
 
   // ------------------------------------------------------------------ onglets
+  Future<bool> _isAllowedTopLevelUrl(String url) async {
+    final destination = Uri.tryParse(url);
+    if (destination == null ||
+        !const {'http', 'https', 'pyramid-http'}.contains(destination.scheme.toLowerCase()) ||
+        destination.host.isEmpty) {
+      return true;
+    }
+
+    final host = destination.host;
+    if (isPrivateNetworkHost(host) || !await hasNoKnownPrivateDnsAnswers(host)) {
+      ref.read(toastProvider.notifier).state =
+          'Destination réseau privée ou locale bloquée.';
+      return false;
+    }
+    return true;
+  }
+
   Future<String> openTab({
     String? url,
     bool secret = false,
@@ -203,12 +220,13 @@ class BrowserNotifier extends StateNotifier<BrowserState> {
     bool appMode = false,
     String? groupId,
   }) async {
+    final isUrl = url != null && url.isNotEmpty && url != kHomeUrl;
+    if (isUrl && !await _isAllowedTopLevelUrl(url)) return '';
     if (secret && !ref.read(servicesProvider).vaultUnlocked) {
       throw StateError('StrasseVault doit être déverrouillé avant l’ouverture d’un onglet privé.');
     }
     final id = _uuid.v4();
     final settings = ref.read(settingsProvider);
-    final isUrl = url != null && url.isNotEmpty && url != kHomeUrl;
     final tab = TabState(
       id: id,
       url: isUrl ? url : '',
@@ -549,17 +567,7 @@ class BrowserNotifier extends StateNotifier<BrowserState> {
     final id = tabId ?? state.activeId;
     if (id == null) return;
 
-    final destination = Uri.tryParse(url);
-    if (destination != null &&
-        const {'http', 'https', 'pyramid-http'}.contains(destination.scheme.toLowerCase()) &&
-        destination.host.isNotEmpty) {
-      final host = destination.host;
-      if (isPrivateNetworkHost(host) || !await hasNoKnownPrivateDnsAnswers(host)) {
-        ref.read(toastProvider.notifier).state =
-            'Destination réseau privée ou locale bloquée.';
-        return;
-      }
-    }
+    if (!await _isAllowedTopLevelUrl(url)) return;
 
     final t = _tab(id);
     if (t != null && t.sleeping) await _wake(t);
