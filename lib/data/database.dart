@@ -359,11 +359,15 @@ class AppDatabase extends _$AppDatabase {
     if (Platform.isWindows) {
       await _migratePlaintextDatabase(file, key);
     }
+    if (Platform.isAndroid) {
+      // The workaround uses a platform channel and must run on the root isolate
+      // before Drift starts its background database isolate.
+      await applyWorkaroundToOpenSqlCipherOnOldAndroidVersions();
+    }
     final executor = NativeDatabase.createInBackground(
       file,
       isolateSetup: () async {
         if (Platform.isAndroid) {
-          await applyWorkaroundToOpenSqlCipherOnOldAndroidVersions();
           sqlite3_open.open.overrideFor(sqlite3_open.OperatingSystem.android, openCipherOnAndroid);
         }
       },
