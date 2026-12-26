@@ -40,11 +40,17 @@ class VaultEnvelopeCodec {
   Uint8List _randomBytes(int count) =>
       Uint8List.fromList(List<int>.generate(count, (_) => _random.nextInt(256)));
 
-  Future<Uint8List> _deriveWrappingKey(String passphrase, List<int> salt) {
+  Future<Uint8List> _deriveWrappingKey(
+    String passphrase,
+    List<int> salt, {
+    int? memoryKiBOverride,
+    int? iterationsOverride,
+    int? parallelismOverride,
+  }) {
     final saltCopy = Uint8List.fromList(salt);
-    final memory = memoryKiB;
-    final rounds = iterations;
-    final lanes = parallelism;
+    final memory = memoryKiBOverride ?? memoryKiB;
+    final rounds = iterationsOverride ?? iterations;
+    final lanes = parallelismOverride ?? parallelism;
     return Isolate.run<Uint8List>(() async {
       try {
         final algorithm = cryptography.Argon2id(
@@ -96,7 +102,13 @@ class VaultEnvelopeCodec {
 
     final salt = _randomBytes(16);
     final nonce = _randomBytes(12);
-    final passphraseKey = await _deriveWrappingKey(passphrase, salt);
+    final passphraseKey = await _deriveWrappingKey(
+      passphrase,
+      salt,
+      memoryKiBOverride: memory,
+      iterationsOverride: rounds,
+      parallelismOverride: lanes,
+    );
     Uint8List? wrappingKey;
     try {
       wrappingKey = version == 1
@@ -134,12 +146,23 @@ class VaultEnvelopeCodec {
     String passphrase, {
     required Uint8List? deviceSecret,
   }) async {
-    if (document['format'] != formatName ||
-        document['kdf'] != 'Argon2id' ||
-        document['memoryKiB'] != memoryKiB ||
-        document['iterations'] != iterations ||
-        document['parallelism'] != parallelism) {
-      throw const FormatException('Format ou paramètres Argon2id StrasseVault non pris en charge.');
+    if (document['format'] != formatName || document['kdf'] != 'Argon2id') {
+      throw const FormatException('Format StrasseVault non pris en charge.');
+    }
+
+    final memory = document['memoryKiB'];
+    final rounds = document['iterations'];
+    final lanes = document['parallelism'];
+    if (memory is! int ||
+        rounds is! int ||
+        lanes is! int ||
+        memory < 8 * lanes ||
+        memory > 1024 * 1024 ||
+        rounds < 1 ||
+        rounds > 10 ||
+        lanes < 1 ||
+        lanes > 16) {
+      throw const FormatException('Paramètres Argon2id StrasseVault invalides.');
     }
 
     final version = document['version'];
