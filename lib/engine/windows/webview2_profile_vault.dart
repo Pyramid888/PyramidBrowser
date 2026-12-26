@@ -40,11 +40,14 @@ class WebView2ProfileVault {
     }
     final iv = enc.IV(Uint8List.fromList(bytes.sublist(5, 17)));
     final encrypted = enc.Encrypted(Uint8List.fromList(bytes.sublist(17)));
-    final clear = _encrypter.decryptBytes(encrypted, iv: iv);
+    List<int>? clear;
     try {
+      clear = _encrypter.decryptBytes(encrypted, iv: iv);
       return ZipDecoder().decodeBytes(clear, verify: true);
+    } catch (_) {
+      throw const FormatException('Le contenu chiffré du profil WebView2 est illisible ou altéré.');
     } finally {
-      clear.fillRange(0, clear.length, 0);
+      if (clear != null) clear.fillRange(0, clear.length, 0);
     }
   }
 
@@ -69,6 +72,15 @@ class WebView2ProfileVault {
   Future<void> restore() async {
     await _recoverVaultFileState();
 
+    final deletingDirectory = Directory('${profileDirectory.path}.sealed.tmp');
+    if (await deletingDirectory.exists()) {
+      await deletingDirectory.delete(recursive: true);
+    }
+    final temporaryDirectory = Directory('${profileDirectory.path}.restore.tmp');
+    if (await temporaryDirectory.exists()) {
+      await temporaryDirectory.delete(recursive: true);
+    }
+
     if (await _directoryHasFiles(profileDirectory)) {
       await seal();
     } else if (await profileDirectory.exists()) {
@@ -81,28 +93,37 @@ class WebView2ProfileVault {
     }
 
     final archive = await _decodeArchiveBytes(await vaultFile.readAsBytes());
-    if (await profileDirectory.exists()) {
-      await profileDirectory.delete(recursive: true);
-    }
-    await profileDirectory.create(recursive: true);
-    for (final entry in archive) {
-      if (!entry.isFile) continue;
-      final name = entry.name.replaceAll('\\', '/');
-      if (name.startsWith('/') || name.split('/').contains('..')) {
-        throw const FormatException('Le coffre WebView2 contient un chemin non valide.');
+    await temporaryDirectory.create(recursive: true);
+    try {
+      for (final entry in archive) {
+        if (!entry.isFile) continue;
+        final name = entry.name.replaceAll('\\', '/');
+        if (name.startsWith('/') || name.split('/').contains('..')) {
+          throw const FormatException('Le coffre WebView2 contient un chemin non valide.');
+        }
+        final destination = p.normalize(p.join(temporaryDirectory.path, name));
+        if (!p.isWithin(temporaryDirectory.path, destination)) {
+          throw const FormatException('Le coffre WebView2 contient un chemin hors profil.');
+        }
+        final file = File(destination);
+        await file.parent.create(recursive: true);
+        final data = entry.content;
+        if (data is List<int>) {
+          await file.writeAsBytes(data, flush: true);
+        } else {
+          throw const FormatException('Un fichier du coffre WebView2 ne peut pas être décodé.');
+        }
       }
-      final destination = p.normalize(p.join(profileDirectory.path, name));
-      if (!p.isWithin(profileDirectory.path, destination)) {
-        throw const FormatException('Le coffre WebView2 contient un chemin hors profil.');
+
+      if (await profileDirectory.exists()) {
+        await profileDirectory.delete(recursive: true);
       }
-      final file = File(destination);
-      await file.parent.create(recursive: true);
-      final data = entry.content;
-      if (data is List<int>) {
-        await file.writeAsBytes(data, flush: true);
-      } else {
-        throw const FormatException('Un fichier du coffre WebView2 ne peut pas être décodé.');
+      await temporaryDirectory.rename(profileDirectory.path);
+    } catch (_) {
+      if (await temporaryDirectory.exists()) {
+        await temporaryDirectory.delete(recursive: true);
       }
+      rethrow;
     }
   }
 
@@ -156,7 +177,12 @@ class WebView2ProfileVault {
       }
     }
 
-    await profileDirectory.delete(recursive: true);
+    final deletingDirectory = Directory('${profileDirectory.path}.sealed.tmp');
+    if (await deletingDirectory.exists()) {
+      await deletingDirectory.delete(recursive: true);
+    }
+    await profileDirectory.rename(deletingDirectory.path);
+    await deletingDirectory.delete(recursive: true);
   }
 
   Future<bool> _directoryHasFiles(Directory directory) async {

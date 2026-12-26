@@ -36,7 +36,7 @@ La disponibilité d'un paquet dépend des versions effectivement publiées. Un f
 - Blocage des publicités et de nombreux traqueurs.
 - Navigation HTTPS uniquement.
 - Anti-fingerprinting et gestion des autorisations par site.
-- Filtrage des destinations locales explicites sur Android et Windows.
+- Filtrage des destinations locales explicites sur Android, iOS et Windows.
 - Profils de navigation séparés et Mode Secret.
 - Verrouillage automatique du coffre après cinq minutes d'inactivité ou lorsque l'application passe en arrière-plan.
 
@@ -70,6 +70,8 @@ La compatibilité dépend du moteur web utilisé :
 | Android — GeckoView | WebExtensions Firefox, notamment les modules XPI pris en charge par GeckoView, avec validation des autorisations. |
 | Windows — WebView2 | Extensions Chromium Manifest V3 depuis un dossier décompressé ou une archive ZIP. Les fichiers CRX et XPI ne sont pas importés directement. |
 | iOS — WKWebView | Compatibilité hybride par scripts utilisateur et listes de règles de blocage WebKit. Ce n'est pas un système complet d'extensions Firefox ou Chromium. |
+
+Sur les versions antérieures à iOS 17, les conteneurs secondaires utilisent un stockage temporaire isolé : WKWebView ne permet pas d'y créer plusieurs profils persistants indépendants.
 
 Les extensions sont limitées à l'espace standard. Elles ne sont pas injectées dans les onglets StrasseVault ; leur gestion est bloquée pendant qu'un espace privé est ouvert. Sur Windows, WebView2 ne fournit pas les éléments d'interface d'un navigateur complet pour les boutons et fenêtres contextuelles d'extensions.
 

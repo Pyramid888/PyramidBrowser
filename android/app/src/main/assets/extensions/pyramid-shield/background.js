@@ -69,7 +69,7 @@ function privateNetworkHost(rawHost) {
   if (host.startsWith("::ffff:")) return privateNetworkHost(host.slice(7));
   if (host === "::" || host === "::1" || host.startsWith("fc") ||
       host.startsWith("fd") || host.startsWith("fe80:")) return true;
-  return !host.includes(".");
+  return !host.includes(".") && !host.includes(":");
 }
 
 browser.webRequest.onBeforeRequest.addListener((d) => {

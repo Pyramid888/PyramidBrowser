@@ -401,8 +401,12 @@ public class StrasseWebkitPlugin: NSObject, FlutterPlugin, FlutterStreamHandler 
         let store: WKWebsiteDataStore
         if #available(iOS 17.0, *) {
             store = WKWebsiteDataStore(forIdentifier: containerUUID(identifier))
-        } else {
+        } else if identifier == "standard" {
             store = WKWebsiteDataStore.default()
+        } else {
+            // Older WebKit versions cannot persist multiple independent data stores.
+            // Keep secondary containers isolated rather than sharing standard cookies.
+            store = WKWebsiteDataStore.nonPersistent()
         }
         persistentStores[identifier] = store
         return store
