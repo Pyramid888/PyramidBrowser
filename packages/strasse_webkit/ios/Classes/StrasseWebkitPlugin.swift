@@ -61,7 +61,7 @@ final class WebTab: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMessag
             conf.websiteDataStore = WKWebsiteDataStore.nonPersistent()
         } else {
             let storageId = container.isEmpty ? "standard" : "container-\(container)"
-            conf.websiteDataStore = StrasseWebkitPlugin.ephemeralStore(for: storageId)
+            conf.websiteDataStore = StrasseWebkitPlugin.persistentStore(for: storageId)
         }
         conf.allowsInlineMediaPlayback = true
         conf.mediaTypesRequiringUserActionForPlayback = []
@@ -394,12 +394,17 @@ final class WebTab: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMessag
 // ================================================================================== plugin
 public class StrasseWebkitPlugin: NSObject, FlutterPlugin, FlutterStreamHandler {
     static var shared: StrasseWebkitPlugin?
-    private static var ephemeralStores: [String: WKWebsiteDataStore] = [:]
+    private static var persistentStores: [String: WKWebsiteDataStore] = [:]
 
-    static func ephemeralStore(for identifier: String) -> WKWebsiteDataStore {
-        if let existing = ephemeralStores[identifier] { return existing }
-        let store = WKWebsiteDataStore.nonPersistent()
-        ephemeralStores[identifier] = store
+    static func persistentStore(for identifier: String) -> WKWebsiteDataStore {
+        if let existing = persistentStores[identifier] { return existing }
+        let store: WKWebsiteDataStore
+        if #available(iOS 17.0, *) {
+            store = WKWebsiteDataStore(forIdentifier: containerUUID(identifier))
+        } else {
+            store = WKWebsiteDataStore.default()
+        }
+        persistentStores[identifier] = store
         return store
     }
     var sink: FlutterEventSink?
@@ -540,7 +545,7 @@ public class StrasseWebkitPlugin: NSObject, FlutterPlugin, FlutterStreamHandler 
             }
             tabs.removeAll()
             sitePerms.removeAll()
-            StrasseWebkitPlugin.ephemeralStores.removeAll()
+            StrasseWebkitPlugin.persistentStores.removeAll()
             URLCache.shared.removeAllCachedResponses()
             HTTPCookieStorage.shared.removeCookies(since: Date(timeIntervalSince1970: 0))
             result(nil)
@@ -589,8 +594,21 @@ public class StrasseWebkitPlugin: NSObject, FlutterPlugin, FlutterStreamHandler 
             t.thumbnail { data in result(data.map { FlutterStandardTypedData(bytes: $0) }) }
         case "clearData":
             if a["secretOnly"] as? Bool ?? false { result(nil); return }
-            let store = WKWebsiteDataStore.default()
-            store.removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(), modifiedSince: Date(timeIntervalSince1970: 0)) {
+            var stores: [String: WKWebsiteDataStore] = ["default": WKWebsiteDataStore.default()]
+            for (identifier, store) in StrasseWebkitPlugin.persistentStores {
+                stores[identifier] = store
+            }
+            let group = DispatchGroup()
+            for store in stores.values {
+                group.enter()
+                store.removeData(
+                    ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(),
+                    modifiedSince: Date(timeIntervalSince1970: 0)
+                ) {
+                    group.leave()
+                }
+            }
+            group.notify(queue: .main) {
                 URLCache.shared.removeAllCachedResponses()
                 HTTPCookieStorage.shared.removeCookies(since: Date(timeIntervalSince1970: 0))
                 result(nil)
