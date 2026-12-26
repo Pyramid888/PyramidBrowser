@@ -798,6 +798,16 @@ public class StrasseWebkitPlugin: NSObject, FlutterPlugin, FlutterStreamHandler 
             "action": ["type": "block"]
         ])
 
+        // Block non-canonical numeric host forms in subresources as well as navigations.
+        let ambiguousNumericHostPattern = #"^https?://(0x[0-9a-fA-F]+(?:\.[0-9a-fA-F]+)*|[0-9]+|[0-9]+\.[0-9]+|[0-9]+\.[0-9]+\.[0-9]+|0[0-9]+\.[0-9.]+)[:/]"#
+        rules.append([
+            "trigger": [
+                "url-filter": ambiguousNumericHostPattern,
+                "load-type": ["third-party", "first-party"]
+            ],
+            "action": ["type": "block"]
+        ])
+
         if cfg.isolationMode {
             rules.append([
                 "trigger": [

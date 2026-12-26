@@ -10,6 +10,14 @@ bool isPrivateNetworkHost(String input) {
   }
   if (host.isEmpty) return false;
 
+  if (host.contains('%')) {
+    if (host.contains(':')) {
+      host = host.substring(0, host.indexOf('%'));
+    } else {
+      return true;
+    }
+  }
+
   if (host == 'localhost' ||
       host.endsWith('.localhost') ||
       host.endsWith('.local') ||
@@ -39,6 +47,8 @@ bool isPrivateNetworkHost(String input) {
     if (octets.any((octet) => octet > 255)) return true;
     return _isNonPublicIpv4(octets);
   }
+
+  if (RegExp(r'^0x[0-9a-f.]+$').hasMatch(host)) return true;
 
   final address = InternetAddress.tryParse(host);
   if (address != null) {
@@ -79,6 +89,9 @@ bool isPrivateNetworkHost(String input) {
           documentation;
     }
   }
+
+  // An unparseable colon-bearing host is an invalid IPv6 literal, not a public DNS name.
+  if (host.contains(':')) return true;
 
   // Single-label hostnames are local names on common home and office networks.
   return !host.contains('.');

@@ -69,7 +69,7 @@ La compatibilité dépend du moteur web utilisé :
 |---|---|
 | Android — GeckoView | WebExtensions Firefox, notamment les modules XPI pris en charge par GeckoView, avec validation des autorisations. |
 | Windows — WebView2 | Extensions Chromium Manifest V3 depuis un dossier décompressé ou une archive ZIP. Les fichiers CRX et XPI ne sont pas importés directement. |
-| iOS — WKWebView | Scripts utilisateurs, listes de règles WebKit et sous-ensemble statique de content_scripts convertis depuis ZIP. Les services d’arrière-plan, API privilégiées, permissions d’extension, fenêtres contextuelles et extensions Firefox/Chromium complètes ne sont pas pris en charge. |
+| iOS — WKWebView | Scripts utilisateurs .js limités par @match ou @include, listes de règles WebKit JSON et sous-ensemble statique de content_scripts convertis depuis ZIP. Les services d’arrière-plan, API privilégiées, permissions d’extension, fenêtres contextuelles et extensions Firefox/Chromium complètes ne sont pas pris en charge. |
 
 Sur les versions antérieures à iOS 17, les conteneurs secondaires utilisent un stockage temporaire isolé : WKWebView ne permet pas d'y créer plusieurs profils persistants indépendants.
 

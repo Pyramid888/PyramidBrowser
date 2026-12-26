@@ -651,8 +651,6 @@ class StrasseVault {
 
   /// Déchiffre un fichier scellé uniquement après déverrouillage de StrasseVault.
   /// Chaque bloc AES-GCM possède un nonce aléatoire et un compteur authentifié.
-  /// Déchiffre un fichier scellé uniquement après déverrouillage de StrasseVault.
-  /// Chaque bloc AES-GCM possède un nonce aléatoire et un compteur authentifié.
   static Future<void> restoreFile({
     required File sealedFile,
     required File clearFile,

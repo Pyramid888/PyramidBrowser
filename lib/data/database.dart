@@ -337,6 +337,7 @@ class AppDatabase extends _$AppDatabase {
       sealedFile: sealedFile,
       clearFile: file,
       purpose: 'drift-database-vault-$safeProfile',
+      rootKeyOverride: key,
     );
     return _openDatabaseFile(
       key,

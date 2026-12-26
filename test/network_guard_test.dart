@@ -28,6 +28,7 @@ void main() {
       'fd12:3456::1',
       'fe80::1',
       '::ffff:192.168.1.2',
+      '::ffff:192.168.1.2%25eth0',
     ]) {
       expect(isPrivateNetworkHost(host), isTrue, reason: host);
     }
@@ -74,6 +75,7 @@ void main() {
       '127.1',
       '2130706433',
       '0x7f000001',
+      '0x7f.0.0.1',
       '256.0.0.1',
       '1.2.3',
     ]) {
