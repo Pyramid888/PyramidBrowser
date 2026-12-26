@@ -117,3 +117,31 @@ bool _isNonPublicIpv4(List<int> bytes) {
       (a == 203 && b == 0 && c == 113) ||
       a >= 224;
 }
+
+
+typedef HostAddressResolver = Future<List<InternetAddress>> Function(String host);
+
+/// Best-effort DNS preflight for navigations started by the browser UI.
+///
+/// Every returned address must be public. Resolver errors are allowed through
+/// because the embedded engine may use its own DNS-over-HTTPS configuration;
+/// this check is not DNS pinning and cannot protect redirects or subresources.
+Future<bool> hasNoKnownPrivateDnsAnswers(
+  String host, {
+  HostAddressResolver? lookup,
+}) async {
+  final normalized = host.trim();
+  if (normalized.isEmpty || isPrivateNetworkHost(normalized)) return false;
+  if (InternetAddress.tryParse(normalized) != null) return true;
+
+  try {
+    final resolver = lookup ?? (name) => InternetAddress.lookup(name);
+    final addresses = await resolver(normalized).timeout(const Duration(seconds: 3));
+    if (addresses.isEmpty) return true;
+    return addresses.every((address) => !isPrivateNetworkHost(address.address));
+  } catch (_) {
+    // A DNS error is not proof of a private destination; the engine will
+    // perform its own request and report its normal navigation error.
+    return true;
+  }
+}

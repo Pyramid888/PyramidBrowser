@@ -68,7 +68,7 @@ Le bouton Bouclier permet d'activer le Mode Isolement en navigation standard ; S
 - **iOS — WKWebView** : blocage de plusieurs interfaces web, de WebGL/WebRTC et des accès médias par scripts et règles WebKit. WKWebView ne fournit pas de commande publique équivalente pour désactiver son JIT.
 - **Windows — WebView2** : environnements séparés pour les onglets secrets, avec restrictions de démarrage sur JIT, WebGL, polices distantes et trafic WebRTC UDP. Certaines options moteur ne peuvent être appliquées qu'à la création d'un environnement ; les protections de page sont appliquées séparément.
 
-Le filtre réseau refuse les hôtes locaux connus et de nombreuses plages IPv4/IPv6 non publiques lorsque leur adresse est directement présente dans l'URL. Il ne contrôle pas uniformément chaque résolution DNS, redirection et sous-ressource effectuée par les trois moteurs. Il ne constitue donc **pas une protection complète contre le DNS rebinding** et ne remplace pas un pare-feu système ou un proxy réseau appliquant la politique à chaque requête.
+Le filtre réseau refuse les hôtes locaux connus et de nombreuses plages IPv4/IPv6 non publiques présentes directement dans l'URL. Pour les navigations lancées depuis la barre d'adresse, il vérifie aussi les réponses du résolveur système et bloque un nom si l'une des adresses obtenues est non publique. Cette vérification reste une pré-vérification : elle ne peut pas épingler la résolution utilisée ensuite par WebView, ni contrôler uniformément les redirections, les liens ouverts depuis la page et les sous-ressources. Elle ne constitue donc **pas une protection complète contre le DNS rebinding** et ne remplace pas un pare-feu système ou un proxy réseau appliquant la politique à chaque requête.
 
 ## Extensions
 

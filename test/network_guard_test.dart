@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:strasse_browser/engine/network_guard.dart';
 
@@ -103,4 +105,42 @@ void main() {
     expect(isPrivateNetworkHost('LOCALHOST.'), isTrue);
     expect(isPrivateNetworkHost('Router.LOCAL.'), isTrue);
   });
+  test('DNS preflight rejects a hostname with any private address answer', () async {
+    final accepted = await hasNoKnownPrivateDnsAnswers(
+      'rebinding.example',
+      lookup: (_) async => [
+        InternetAddress.tryParse('93.184.216.34')!,
+        InternetAddress.tryParse('192.168.1.40')!,
+      ],
+    );
+    expect(accepted, isFalse);
+  });
+
+  test('DNS preflight permits public addresses and public-only answers', () async {
+    expect(
+      await hasNoKnownPrivateDnsAnswers('93.184.216.34'),
+      isTrue,
+    );
+    expect(
+      await hasNoKnownPrivateDnsAnswers(
+        'public.example',
+        lookup: (_) async => [
+          InternetAddress.tryParse('93.184.216.34')!,
+          InternetAddress.tryParse('2606:4700:4700::1111')!,
+        ],
+      ),
+      isTrue,
+    );
+  });
+
+  test('DNS preflight does not replace the engine resolver when system DNS fails', () async {
+    expect(
+      await hasNoKnownPrivateDnsAnswers(
+        'doh-only.example',
+        lookup: (_) async => throw const SocketException('No system DNS result'),
+      ),
+      isTrue,
+    );
+  });
+
 }

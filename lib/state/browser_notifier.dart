@@ -7,6 +7,7 @@ import '../core/constants.dart';
 import '../core/utils.dart';
 import '../data/models.dart';
 import '../engine/browser_engine_controller.dart';
+import '../engine/network_guard.dart';
 import '../services/i18n.dart';
 import 'providers.dart';
 import 'services.dart';
@@ -547,6 +548,19 @@ class BrowserNotifier extends StateNotifier<BrowserState> {
   Future<void> loadUrl(String url, {String? tabId}) async {
     final id = tabId ?? state.activeId;
     if (id == null) return;
+
+    final destination = Uri.tryParse(url);
+    if (destination != null &&
+        const {'http', 'https', 'pyramid-http'}.contains(destination.scheme.toLowerCase()) &&
+        destination.host.isNotEmpty) {
+      final host = destination.host;
+      if (isPrivateNetworkHost(host) || !await hasNoKnownPrivateDnsAnswers(host)) {
+        ref.read(toastProvider.notifier).state =
+            'Destination réseau privée ou locale bloquée.';
+        return;
+      }
+    }
+
     final t = _tab(id);
     if (t != null && t.sleeping) await _wake(t);
     _patchTab(id, (t) => t.copyWith(url: url, showHome: false, isLoading: true, progress: 0.05, translated: false));
