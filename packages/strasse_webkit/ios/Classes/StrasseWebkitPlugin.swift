@@ -928,7 +928,8 @@ public class StrasseWebkitPlugin: NSObject, FlutterPlugin, FlutterStreamHandler 
                 let kind = meta["kind"] as? String ?? ""
                 let dir = extDir.appendingPathComponent(meta["id"] as? String ?? "")
                 if kind == "userScript", let src = try? String(contentsOf: dir.appendingPathComponent("script.js"), encoding: .utf8) {
-                    let matches = (meta["matches"] as? [String]) ?? [".*"]
+                    let matches = (meta["matches"] as? [String]) ?? []
+                    guard !matches.isEmpty else { continue }
                     let wrapped = "(function(){var __m=\(jsArray(matches));if(!__m.some(function(r){return new RegExp(r).test(location.href)}))return;\n\(src)\n})();"
                     let atStart = (meta["runAt"] as? String) == "start"
                     if #available(iOS 14.0, *) {
@@ -1038,8 +1039,12 @@ public class StrasseWebkitPlugin: NSObject, FlutterPlugin, FlutterStreamHandler 
             if ext == "js" {
                 let src = try String(contentsOf: url, encoding: .utf8)
                 try src.write(to: dir.appendingPathComponent("script.js"), atomically: true, encoding: .utf8)
-                var matches = (headerValues(src, "match") + headerValues(src, "include")).map(patternToRegex)
-                if matches.isEmpty { matches = [".*"] }
+                let matches = (headerValues(src, "match") + headerValues(src, "include")).map(patternToRegex)
+                guard !matches.isEmpty else {
+                    throw NSError(domain: "strasse.extensions", code: 11, userInfo: [
+                        NSLocalizedDescriptionKey: "Le script doit déclarer une portée avec @match ou @include."
+                    ])
+                }
                 let runAt = (headerValues(src, "run-at").first ?? "").contains("start") ? "start" : "end"
                 try writeMeta(id, [
                     "id": id,
