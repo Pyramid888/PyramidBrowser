@@ -66,7 +66,9 @@ function privateNetworkHost(rawHost) {
       (a === 172 && b >= 16 && b <= 31) ||
       (a === 192 && b === 168);
   }
-  if (host === "::1" || host.startsWith("fc") || host.startsWith("fd") || host.startsWith("fe80:")) return true;
+  if (host.startsWith("::ffff:")) return privateNetworkHost(host.slice(7));
+  if (host === "::" || host === "::1" || host.startsWith("fc") ||
+      host.startsWith("fd") || host.startsWith("fe80:")) return true;
   return !host.includes(".");
 }
 
