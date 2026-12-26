@@ -297,14 +297,16 @@ class StrasseEngine(private val activity: MainActivity, messenger: BinaryMesseng
         }
         applyConfig(cfg)
         rt.webExtensionController.installBuiltIn("resource://android/assets/extensions/pyramid-shield/").done({ ext ->
-            ext?.let {
-                it.setMessageDelegate(shieldDelegate, "pyramidShield")
-                toolsExt = it
-                tabs.values.forEach { t -> bindTools(t) }
+            ext?.let { installed ->
+                enforceStandardOnly(installed) { safe ->
+                    safe.setMessageDelegate(shieldDelegate, "pyramidShield")
+                    toolsExt = safe
+                    tabs.values.forEach { t -> bindTools(t) }
+                }
             }
         }, { e -> notice("Pyramid Shield non chargé : ${e.message}") })
         rt.webExtensionController.list().done({ list ->
-            list?.forEach { setupExtension(it) }
+            list?.filterNot { it.isBuiltIn }?.forEach { enforceStandardOnly(it) }
         })
     }
 
@@ -362,10 +364,11 @@ class StrasseEngine(private val activity: MainActivity, messenger: BinaryMesseng
     private fun createTab(id: String, url: String, secret: Boolean, desktop: Boolean, container: String) {
         val rt = runtime ?: throw IllegalStateException("Runtime Gecko non initialisé")
         val sb = GeckoSessionSettings.Builder()
-            .usePrivateMode(true)
+            .usePrivateMode(secret)
             .userAgentMode(if (desktop) GeckoSessionSettings.USER_AGENT_MODE_DESKTOP else GeckoSessionSettings.USER_AGENT_MODE_MOBILE)
             .viewportMode(if (desktop) GeckoSessionSettings.VIEWPORT_MODE_DESKTOP else GeckoSessionSettings.VIEWPORT_MODE_MOBILE)
         if (container.isNotEmpty()) sb.contextId(container)
+        if (secret) rt.webExtensionController.disableExtensionProcessSpawning()
         val session = GeckoSession(sb.build())
         val holder = TabHolder(id, session, secret)
         holder.desktop = desktop
@@ -380,6 +383,9 @@ class StrasseEngine(private val activity: MainActivity, messenger: BinaryMesseng
         val t = tabs.remove(id) ?: return
         t.view?.releaseSession()
         t.session.close()
+        if (t.secret && tabs.values.none { it.secret }) {
+            runtime?.webExtensionController?.enableExtensionProcessSpawning()
+        }
     }
 
     fun attachView(id: String, view: GeckoView) {
@@ -832,6 +838,30 @@ class StrasseEngine(private val activity: MainActivity, messenger: BinaryMesseng
     }
 
     // ------------------------------------------------------------------------------ extensions WebExtensions (.xpi)
+    private fun enforceStandardOnly(ext: WebExtension, onReady: (WebExtension) -> Unit = {}) {
+        val controller = runtime?.webExtensionController
+        if (controller == null) {
+            setupExtension(ext)
+            onReady(ext)
+            return
+        }
+        controller.setAllowedInPrivateBrowsing(ext, false).done({ secured ->
+            val safe = secured ?: ext
+            setupExtension(safe)
+            onReady(safe)
+        }, { error ->
+            notice("Extension ${ext.id} désactivée : son accès à StrasseVault n'a pas pu être restreint (${error.message}).")
+            controller.disable(ext, WebExtensionController.EnableSource.USER).done({ disabled ->
+                val safe = disabled ?: ext
+                setupExtension(safe)
+                onReady(safe)
+            }, { disableError ->
+                notice("Impossible de désactiver l'extension ${ext.id} : ${disableError.message}")
+                onReady(ext)
+            })
+        })
+    }
+
     private fun setupExtension(ext: WebExtension) {
         ext.setActionDelegate(object : WebExtension.ActionDelegate {
             override fun onBrowserAction(extension: WebExtension, session: GeckoSession?, action: WebExtension.Action) {
@@ -919,7 +949,7 @@ class StrasseEngine(private val activity: MainActivity, messenger: BinaryMesseng
         dataCollectionPermissions: Array<String>
     ): GeckoResult<Boolean> {
         val result = GeckoResult<Boolean>()
-        val message = extensionPermissionMessage(permissions, origins, dataCollectionPermissions)
+        val message = extensionPermissionMessage(permissions, origins, dataCollectionPermissions) + "\n\nLes extensions sont toujours interdites dans StrasseVault et ne peuvent pas accéder à ses onglets, ses cookies ou ses données."
         activity.runOnUiThread {
             if (activity.isFinishing || activity.isDestroyed) {
                 result.complete(false)
@@ -971,11 +1001,21 @@ class StrasseEngine(private val activity: MainActivity, messenger: BinaryMesseng
             result.error("ext", "Moteur non prêt", null)
             return
         }
+        if (tabs.values.any { it.secret }) {
+            cleanup()
+            result.error("ext", "La gestion des extensions est désactivée tant que StrasseVault est ouvert.", null)
+            return
+        }
         rt.webExtensionController.install(uri, method).done({ ext ->
             cleanup()
-            ext?.let { setupExtension(it) }
-            emit(mapOf("type" to "extensions"))
-            result.success(null)
+            if (ext == null) {
+                result.error("ext", "GeckoView n'a pas retourné l'extension installée.", null)
+            } else {
+                enforceStandardOnly(ext) {
+                    emit(mapOf("type" to "extensions"))
+                    result.success(null)
+                }
+            }
         }, { error ->
             cleanup()
             result.error("ext", error.message ?: "Installation refusée", null)
@@ -994,6 +1034,10 @@ class StrasseEngine(private val activity: MainActivity, messenger: BinaryMesseng
     private fun extSetEnabled(id: String, enabled: Boolean, result: MethodChannel.Result) {
         val c = runtime?.webExtensionController
         if (c == null) { result.error("ext", "Moteur non prêt", null); return }
+        if (tabs.values.any { it.secret }) {
+            result.error("ext", "La gestion des extensions est désactivée tant que StrasseVault est ouvert.", null)
+            return
+        }
         withExtension(id, result) { ext ->
             if (enabled) c.enable(ext, WebExtensionController.EnableSource.USER) else c.disable(ext, WebExtensionController.EnableSource.USER)
         }
@@ -1002,10 +1046,18 @@ class StrasseEngine(private val activity: MainActivity, messenger: BinaryMesseng
     private fun extUninstall(id: String, result: MethodChannel.Result) {
         val c = runtime?.webExtensionController
         if (c == null) { result.error("ext", "Moteur non prêt", null); return }
+        if (tabs.values.any { it.secret }) {
+            result.error("ext", "La gestion des extensions est désactivée tant que StrasseVault est ouvert.", null)
+            return
+        }
         withExtension(id, result) { ext -> c.uninstall(ext).then(GeckoResult.OnValueListener<Void, WebExtension> { GeckoResult.fromValue(ext) }) }
     }
 
     private fun extOpenPopup(id: String, result: MethodChannel.Result) {
+        if (tabs[selectedId]?.secret == true) {
+            result.success(false)
+            return
+        }
         val action = actions[id]
         if (action == null) { result.success(false); return }
         pendingPopup[id] = result

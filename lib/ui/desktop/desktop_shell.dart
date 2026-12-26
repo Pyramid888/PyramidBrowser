@@ -117,6 +117,10 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
         if (secure && !await ensureVaultAccess(context, ref)) return;
         await showDownloadsPopover(context, ref, secure: secure);
       case 'extensions':
+        if (ref.read(browserProvider).secretView) {
+          toast(ref, 'Les extensions sont désactivées dans StrasseVault.');
+          return;
+        }
         await showExtensionsPopover(context, ref);
       case 'profiles':
         await showProfilePopover(context, ref);
@@ -685,7 +689,7 @@ class _NavBar extends ConsumerWidget {
     final tab = st.active;
     final dark = Theme.of(context).brightness == Brightness.dark;
     final exts = ref.watch(extensionsProvider).valueOrNull ?? const <ExtensionInfo>[];
-    final pinned = exts.where((e) => e.enabled && e.kind != ExtensionKind.builtin).take(4).toList();
+    final pinned = st.secretView ? const <ExtensionInfo>[] : exts.where((e) => e.enabled && e.kind != ExtensionKind.builtin).take(4).toList();
     final dls = ref.watch(downloadsProvider);
     final dlActive = dls.any((d) => d.isActive);
     final prog = ref.read(downloadsProvider.notifier).globalProgress;
@@ -716,6 +720,7 @@ class _NavBar extends ConsumerWidget {
           f = nb.goHome;
         case 'extensions':
           icon = Icons.extension_outlined;
+          if (st.secretView) f = null;
         case 'profiles':
           icon = Icons.account_circle_outlined;
         case 'shield':

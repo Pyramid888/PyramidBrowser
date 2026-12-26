@@ -223,6 +223,10 @@ class Actions {
           DownloadsPanel(secure: secureDownloads),
         );
       case 'extensions':
+        if (ref.read(browserProvider).secretView) {
+          toast(ref, 'Les extensions sont désactivées dans StrasseVault.');
+          return;
+        }
         await showPanel(context, tr('Extensions'), const ExtensionsPanel());
       case 'settings':
         await showPanel(context, tr('Paramètres'), const SettingsView(), width: 720);
