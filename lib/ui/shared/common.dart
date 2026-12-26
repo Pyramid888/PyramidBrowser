@@ -424,7 +424,10 @@ Future<void> pickAndInstallWebView2Directory(BuildContext context, WidgetRef ref
 }
 
 Future<void> installExtensionFromUrlDialog(BuildContext context, WidgetRef ref) async {
-  final url = await promptText(context, "Installer depuis une URL", hint: 'https://…/extension.xpi');
+  final hint = Platform.isAndroid
+      ? 'https://…/extension.xpi'
+      : 'https://…/extension.js, extension.json ou extension.zip';
+  final url = await promptText(context, "Installer depuis une URL", hint: hint);
   if (url == null || url.trim().isEmpty) return;
   try {
     await ref.read(engineProvider).extensions.installFromUrl(url.trim());

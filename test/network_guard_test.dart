@@ -33,6 +33,40 @@ void main() {
     }
   });
 
+  test('blocks shared, documentation, benchmark and multicast IPv4 ranges', () {
+    for (final host in [
+      '100.64.0.1',
+      '100.127.255.254',
+      '192.0.0.8',
+      '192.0.2.10',
+      '192.88.99.1',
+      '198.18.0.1',
+      '198.19.255.254',
+      '198.51.100.8',
+      '203.0.113.8',
+      '224.0.0.1',
+      '240.0.0.1',
+    ]) {
+      expect(isPrivateNetworkHost(host), isTrue, reason: host);
+    }
+    expect(isPrivateNetworkHost('100.128.0.1'), isFalse);
+    expect(isPrivateNetworkHost('198.20.0.1'), isFalse);
+  });
+
+  test('blocks IPv6 mapped, compatible, NAT64, multicast and documentation ranges', () {
+    for (final host in [
+      '::ffff:7f00:1',
+      '::ffff:192.168.1.2',
+      '::a00:1',
+      '64:ff9b::a00:1',
+      'ff02::1',
+      '2001:db8::1',
+      'fec0::1',
+    ]) {
+      expect(isPrivateNetworkHost(host), isTrue, reason: host);
+    }
+  });
+
   test('keeps public hostnames and public IP addresses available', () {
     for (final host in [
       'example.com',
@@ -40,6 +74,8 @@ void main() {
       '8.8.8.8',
       '1.1.1.1',
       '2606:4700:4700::1111',
+      '100.128.0.1',
+      '198.20.0.1',
     ]) {
       expect(isPrivateNetworkHost(host), isFalse, reason: host);
     }

@@ -1,18 +1,18 @@
 import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
-import 'dart:convert';
-import 'package:archive/archive.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 import '../data/strasse_vault.dart';
 import '../data/cipher.dart';
+import 'network_guard.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import '../data/models.dart';
+import 'ios_content_script_package.dart';
 import 'browser_engine_controller.dart';
 
 const _channel = MethodChannel('strasse/engine');
@@ -379,23 +379,76 @@ class _MobileExtensions implements ExtensionApi {
 
   @override
   Future<void> installFromUrl(String url) async {
+    final uri = Uri.tryParse(url);
+    if (uri == null ||
+        uri.scheme.toLowerCase() != 'https' ||
+        uri.host.isEmpty ||
+        uri.userInfo.isNotEmpty ||
+        isPrivateNetworkHost(uri.host)) {
+      throw const FormatException('Les extensions doivent être téléchargées depuis une adresse HTTPS publique.');
+    }
+
     if (Platform.isAndroid) {
-      await _channel.invokeMethod('ext.installUrl', {'url': url});
+      if (!uri.path.toLowerCase().endsWith('.xpi')) {
+        throw const FormatException('GeckoView attend un paquet XPI signé.');
+      }
+      await _channel.invokeMethod('ext.installUrl', {'url': uri.toString()});
       return;
     }
-    var name = Uri.parse(url).pathSegments.isEmpty ? 'extension.js' : Uri.parse(url).pathSegments.last;
-    if (!name.contains('.')) name = '$name.js';
-    final tmp = p.join(Directory.systemTemp.path, 'pyr_${DateTime.now().millisecondsSinceEpoch}_$name');
-    await Dio().download(url, tmp);
-    await installFromFile(tmp);
+
+    final extension = p.extension(uri.path).toLowerCase();
+    if (!const {'.js', '.json', '.zip'}.contains(extension)) {
+      throw const FormatException('Sur iOS, importez un script .js, des règles .json ou une archive ZIP compatible.');
+    }
+
+    final response = await Dio(
+      BaseOptions(
+        connectTimeout: const Duration(seconds: 15),
+        receiveTimeout: const Duration(seconds: 30),
+        followRedirects: false,
+        validateStatus: (status) => status == 200,
+      ),
+    ).get<List<int>>(
+      uri.toString(),
+      options: Options(responseType: ResponseType.bytes),
+    );
+    final bytes = response.data;
+    if (bytes == null || bytes.isEmpty || bytes.length > 50 * 1024 * 1024) {
+      throw const FormatException('Le fichier d’extension téléchargé est vide ou dépasse 50 Mo.');
+    }
+
+    final name = uri.pathSegments.isEmpty ? 'extension$extension' : uri.pathSegments.last;
+    final tmp = File(p.join(
+      Directory.systemTemp.path,
+      'strasse-extension-${DateTime.now().microsecondsSinceEpoch}-$name',
+    ));
+    await tmp.writeAsBytes(bytes, flush: true);
+    try {
+      await installFromFile(tmp.path);
+    } finally {
+      if (await tmp.exists()) await tmp.delete();
+    }
   }
 
   @override
   Future<void> installFromFile(String path) async {
+    final targetFile = File(path);
+    final extension = p.extension(path).toLowerCase();
+    if (Platform.isAndroid && extension != '.xpi') {
+      throw const FormatException('GeckoView attend un paquet XPI.');
+    }
+    if (Platform.isIOS && !const {'.js', '.json', '.zip'}.contains(extension)) {
+      throw const FormatException('Formats iOS pris en charge : JS, JSON et ZIP.');
+    }
+    if (await targetFile.length() > 50 * 1024 * 1024) {
+      throw const FormatException('Le fichier d’extension dépasse 50 Mo.');
+    }
+
     var target = path;
     var temporaryTarget = false;
-    if (Platform.isIOS && path.toLowerCase().endsWith('.zip')) {
-      target = await _zipToUserScript(path);
+    if (Platform.isIOS && extension == '.zip') {
+      final converted = await IosContentScriptPackage.convertZip(path);
+      target = converted.path;
       temporaryTarget = true;
     }
     try {
@@ -407,44 +460,6 @@ class _MobileExtensions implements ExtensionApi {
       }
     }
   }
-
-  /// Convertit un paquet WebExtension (.zip) en script utilisateur : les content_scripts (js + css)
-  /// du manifest sont concaténés et injectés via WKUserScript.
-  Future<String> _zipToUserScript(String zipPath) async {
-    final archive = ZipDecoder().decodeBytes(await File(zipPath).readAsBytes());
-    String read(String name) {
-      final f = archive.findFile(name);
-      return f == null ? '' : utf8.decode(f.content as List<int>, allowMalformed: true);
-    }
-
-    final manifest = jsonDecode(read('manifest.json')) as Map<String, dynamic>;
-    final name = manifest['name'] as String? ?? p.basenameWithoutExtension(zipPath);
-    final b = StringBuffer()
-      ..writeln('// ==UserScript==')
-      ..writeln('// @name ${name.replaceAll('\n', ' ')}')
-      ..writeln('// @version ${manifest['version'] ?? '1.0'}')
-      ..writeln('// @description ${(manifest['description'] as String? ?? 'Extension WebExtension').replaceAll('\n', ' ')}');
-    final scripts = (manifest['content_scripts'] as List?) ?? const [];
-    for (final cs in scripts.cast<Map<String, dynamic>>()) {
-      for (final m in ((cs['matches'] as List?) ?? const ['<all_urls>'])) {
-        b.writeln('// @match $m');
-      }
-    }
-    b.writeln('// @run-at document-end');
-    b.writeln('// ==/UserScript==');
-    for (final cs in scripts.cast<Map<String, dynamic>>()) {
-      for (final css in ((cs['css'] as List?) ?? const [])) {
-        b.writeln('(function(){var s=document.createElement("style");s.textContent=${jsonEncode(read('$css'))};(document.head||document.documentElement).appendChild(s);})();');
-      }
-      for (final js in ((cs['js'] as List?) ?? const [])) {
-        b.writeln(read('$js'));
-      }
-    }
-    final out = p.join(Directory.systemTemp.path, '${p.basenameWithoutExtension(zipPath)}_converted.js');
-    await File(out).writeAsString(b.toString());
-    return out;
-  }
-
   @override
   Future<void> setEnabled(String id, bool enabled) => _channel.invokeMethod('ext.setEnabled', {'id': id, 'enabled': enabled});
 

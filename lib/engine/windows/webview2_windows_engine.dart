@@ -805,12 +805,24 @@ class _WebView2TabView extends StatelessWidget {
       onPermissionRequest: (controller, request) => engine._permissionResponse(request),
       shouldInterceptRequest: (controller, request) async => engine._intercept(tab, request),
       shouldOverrideUrlLoading: (controller, action) async {
-        if (engine._isNavigationBlocked(action.request.url)) {
+        final requestedUrl = action.request.url;
+        if (engine._isNavigationBlocked(requestedUrl)) {
           engine._events.add(TrackersBlocked(
             tabId: tab.id,
-            originHost: Uri.tryParse(action.request.url?.toString() ?? '')?.host,
+            originHost: Uri.tryParse(requestedUrl?.toString() ?? '')?.host,
             count: 1,
           ));
+          return NavigationActionPolicy.CANCEL;
+        }
+
+        final requestedUri = Uri.tryParse(requestedUrl?.toString() ?? '');
+        if (requestedUri != null &&
+            requestedUri.scheme.toLowerCase() == 'http' &&
+            engine._config?.httpsOnly == true) {
+          final upgraded = requestedUri.replace(scheme: 'https');
+          await controller.loadUrl(
+            urlRequest: URLRequest(url: WebUri(upgraded.toString())),
+          );
           return NavigationActionPolicy.CANCEL;
         }
         return NavigationActionPolicy.ALLOW;

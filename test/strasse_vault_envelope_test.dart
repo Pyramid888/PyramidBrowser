@@ -138,4 +138,45 @@ void main() {
       throwsA(anything),
     );
   });
+
+  test('passphrase rotation preserves the root key and invalidates the previous phrase', () async {
+    const currentPhrase = 'old phrase for a vault rotation test';
+    const nextPhrase = 'new phrase for a vault rotation test';
+    final initial = await codec.wrapMasterKey(
+      masterKey,
+      currentPhrase,
+      deviceSecret: deviceSecret,
+    );
+
+    final opened = await codec.unwrapMasterKey(
+      Map<String, dynamic>.from(initial),
+      currentPhrase,
+      deviceSecret: deviceSecret,
+    );
+    final rotated = await codec.wrapMasterKey(
+      opened.masterKey,
+      nextPhrase,
+      deviceSecret: deviceSecret,
+    );
+
+    await expectLater(
+      codec.unwrapMasterKey(
+        Map<String, dynamic>.from(rotated),
+        currentPhrase,
+        deviceSecret: deviceSecret,
+      ),
+      throwsA(anything),
+    );
+
+    final check = await codec.unwrapMasterKey(
+      Map<String, dynamic>.from(rotated),
+      nextPhrase,
+      deviceSecret: deviceSecret,
+    );
+    expect(check.masterKey, masterKey);
+
+    opened.masterKey.fillRange(0, opened.masterKey.length, 0);
+    check.masterKey.fillRange(0, check.masterKey.length, 0);
+  });
+
 }

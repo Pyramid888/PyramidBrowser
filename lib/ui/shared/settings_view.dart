@@ -14,6 +14,7 @@ import '../../data/strasse_vault.dart';
 import '../../state/browser_notifier.dart';
 import '../../state/providers.dart';
 import 'common.dart';
+import 'vault_access.dart';
 
 /// Broyeur : efface en un clic cache, cookies, stockage local, historique et onglets.
 Future<void> runShredder(BuildContext context, WidgetRef ref) async {
@@ -328,8 +329,7 @@ class _StrasseVaultSettingsPanelState extends ConsumerState<_StrasseVaultSetting
     if (_busy) return;
     setState(() => _busy = true);
     try {
-      final unlocked = ref.read(servicesProvider).vaultUnlocked;
-      final allowed = unlocked || await ensureVaultAccess(context, ref);
+      final allowed = await ensureVaultAccess(context, ref);
       if (allowed && mounted) {
         await ref.read(browserProvider.notifier).setSecretView(true);
       }

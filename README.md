@@ -36,7 +36,7 @@ La disponibilité d'un paquet dépend des versions effectivement publiées. Un f
 - Blocage des publicités et de nombreux traqueurs.
 - Navigation HTTPS uniquement.
 - Anti-fingerprinting et gestion des autorisations par site.
-- Filtrage des destinations locales explicites sur Android, iOS et Windows.
+- Filtrage des destinations locales, privées et de plusieurs plages IPv4/IPv6 spéciales sur Android, iOS et Windows.
 - Profils de navigation séparés et Mode Secret.
 - Verrouillage automatique du coffre après cinq minutes d'inactivité ou lorsque l'application passe en arrière-plan.
 
@@ -59,7 +59,7 @@ Les restrictions dépendent des possibilités de chaque moteur :
 - **iOS — WKWebView** : blocage de WebGL, de WebRTC, des accès médias et de plusieurs interfaces de capteurs par scripts de page et règles WebKit. WKWebView ne fournit pas de commande publique équivalente pour désactiver son JIT.
 - **Windows — WebView2** : désactivation de JIT, WebGL et du trafic WebRTC UDP dans les environnements créés en mode isolé, avec blocage complémentaire des API de page et des polices web distantes. Lorsqu'il est activé dans une session standard déjà ouverte, les restrictions de page prennent effet immédiatement ; les options de démarrage du moteur prennent effet à la prochaine création de l'environnement, notamment au prochain démarrage du navigateur.
 
-Le filtrage des adresses locales bloque les destinations explicites reconnues, comme les adresses de bouclage, certaines plages IPv4 privées et des noms d'hôtes locaux. Il ne remplace pas un pare-feu système et ne garantit pas la détection d'un nom public qui serait résolu dynamiquement vers une adresse privée.
+Le filtrage réseau bloque les noms locaux connus, les adresses de bouclage, les plages privées, les plages partagées et plusieurs préfixes réservés IPv4/IPv6. Il vérifie le nom ou l’adresse présents dans l’URL ; il ne valide pas l’adresse IP finalement utilisée après résolution DNS et ne protège donc pas contre toutes les formes de DNS rebinding. Il ne remplace pas un pare-feu système.
 
 ### Extensions
 
@@ -69,7 +69,7 @@ La compatibilité dépend du moteur web utilisé :
 |---|---|
 | Android — GeckoView | WebExtensions Firefox, notamment les modules XPI pris en charge par GeckoView, avec validation des autorisations. |
 | Windows — WebView2 | Extensions Chromium Manifest V3 depuis un dossier décompressé ou une archive ZIP. Les fichiers CRX et XPI ne sont pas importés directement. |
-| iOS — WKWebView | Compatibilité hybride par scripts utilisateur et listes de règles de blocage WebKit. Ce n'est pas un système complet d'extensions Firefox ou Chromium. |
+| iOS — WKWebView | Scripts utilisateurs, listes de règles WebKit et sous-ensemble statique de content_scripts convertis depuis ZIP. Les services d’arrière-plan, API privilégiées, permissions d’extension, fenêtres contextuelles et extensions Firefox/Chromium complètes ne sont pas pris en charge. |
 
 Sur les versions antérieures à iOS 17, les conteneurs secondaires utilisent un stockage temporaire isolé : WKWebView ne permet pas d'y créer plusieurs profils persistants indépendants.
 

@@ -322,7 +322,7 @@ class ExtensionsPanel extends ConsumerWidget {
               label: const Text('Dossier Manifest V3'),
               onPressed: () => pickAndInstallWebView2Directory(context, ref),
             ),
-          if (api.supportsXpi)
+          if (api.supportsXpi || Platform.isIOS)
             FilledButton.tonalIcon(
               icon: const Icon(Icons.link_rounded),
               label: const Text('Depuis une URL'),
@@ -339,10 +339,20 @@ class ExtensionsPanel extends ConsumerWidget {
             ),
         ]),
       ),
+      if (Platform.isAndroid)
+        const Padding(
+          padding: EdgeInsets.fromLTRB(16, 4, 16, 8),
+          child: Text('GeckoView prend en charge les WebExtensions Firefox au format XPI signé, avec gestion native de leurs autorisations.'),
+        ),
+      if (Platform.isIOS)
+        const Padding(
+          padding: EdgeInsets.fromLTRB(16, 4, 16, 8),
+          child: Text('WKWebView accepte les scripts utilisateurs, les règles de blocage JSON et les archives ZIP contenant uniquement des content_scripts statiques. Les services d’arrière-plan, permissions d’extension, fenêtres contextuelles et API Firefox/Chromium ne sont pas pris en charge.'),
+        ),
       if (Platform.isWindows)
         const Padding(
           padding: EdgeInsets.fromLTRB(16, 4, 16, 8),
-          child: Text('WebView2 accepte les extensions Chromium Manifest V3 depuis un dossier ou une archive ZIP. Les fenêtres contextuelles et les boutons d’extension ne disposent pas de leur barre d’outils native dans cette intégration.'),
+          child: Text('WebView2 accepte les extensions Chromium Manifest V3 depuis un dossier ou une archive ZIP. Les fichiers CRX et XPI ne sont pas acceptés. Les fenêtres contextuelles et les boutons d’extension ne disposent pas de leur barre d’outils native dans cette intégration.'),
         ),
       Expanded(
         child: list.when(

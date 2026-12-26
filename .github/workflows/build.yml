@@ -131,6 +131,8 @@ jobs:
         run: flutter test test/webview2_profile_vault_test.dart
       - name: Test WebView2 extension package validation
         run: flutter test test/webview2_extension_package_test.dart
+      - name: Test iOS static content extension package
+        run: flutter test test/ios_content_script_package_test.dart
 
       - name: Export release signing SHA-1 for Google OAuth
         shell: bash

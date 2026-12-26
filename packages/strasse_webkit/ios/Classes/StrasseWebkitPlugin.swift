@@ -1,6 +1,7 @@
 import Flutter
 import UIKit
 import WebKit
+import Darwin
 
 struct EngineConfigSwift {
     var httpsOnly = true
@@ -139,37 +140,84 @@ final class WebTab: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMessag
         }
     }
 
+    private func isNonPublicIPv4(_ bytes: [UInt8]) -> Bool {
+        guard bytes.count == 4 else { return false }
+        let a = Int(bytes[0])
+        let b = Int(bytes[1])
+        let c = Int(bytes[2])
+        return a == 0 || a == 10 || a == 127 ||
+            (a == 100 && (64...127).contains(b)) ||
+            (a == 169 && b == 254) ||
+            (a == 172 && (16...31).contains(b)) ||
+            (a == 192 && b == 0) ||
+            (a == 192 && b == 2) ||
+            (a == 192 && b == 88 && c == 99) ||
+            (a == 192 && b == 168) ||
+            (a == 198 && (18...19).contains(b)) ||
+            (a == 198 && b == 51 && c == 100) ||
+            (a == 203 && b == 0 && c == 113) ||
+            a >= 224
+    }
+
     private func isPrivateNetworkHost(_ rawHost: String) -> Bool {
-        let host = rawHost.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "[]")).trimmingCharacters(in: CharacterSet(charactersIn: "."))
+        let host = rawHost.lowercased()
+            .trimmingCharacters(in: CharacterSet(charactersIn: "[]"))
+            .split(separator: "%", maxSplits: 1, omittingEmptySubsequences: false)
+            .first.map(String.init)?
+            .trimmingCharacters(in: CharacterSet(charactersIn: ".")) ?? ""
+
+        if host.isEmpty { return true }
         if host == "localhost" || host.hasSuffix(".localhost") ||
             host.hasSuffix(".local") || host.hasSuffix(".lan") ||
-            host.hasSuffix(".internal") || host == "home.arpa" ||
-            host.hasSuffix(".home.arpa") || !host.contains(".") && !host.contains(":") {
+            host.hasSuffix(".internal") || host.hasSuffix(".localdomain") ||
+            host.hasSuffix(".home") || host.hasSuffix(".private") ||
+            host == "home.arpa" || host.hasSuffix(".home.arpa") ||
+            (!host.contains(".") && !host.contains(":")) {
             return true
         }
 
-        let parts = host.split(separator: ".", omittingEmptySubsequences: false)
-        if parts.count == 4,
-           let a = Int(parts[0]), let b = Int(parts[1]),
-           let c = Int(parts[2]), let d = Int(parts[3]),
-           [a, b, c, d].allSatisfy({ (0...255).contains($0) }) {
-            return a == 0 || a == 10 || a == 127 ||
-                (a == 169 && b == 254) ||
-                (a == 172 && (16...31).contains(b)) ||
-                (a == 192 && b == 168)
+        var ipv4 = in_addr()
+        if host.withCString({ inet_pton(AF_INET, $0, &ipv4) }) == 1 {
+            var address = ipv4.s_addr
+            let bytes = withUnsafeBytes(of: &address) { Array($0) }
+            return isNonPublicIPv4(bytes)
         }
 
-        if host == "::1" || host == "::" || host.hasPrefix("fc") ||
-            host.hasPrefix("fd") || host.hasPrefix("fe80:") {
-            return true
+        var ipv6 = in6_addr()
+        if host.withCString({ inet_pton(AF_INET6, $0, &ipv6) }) == 1 {
+            var address = ipv6
+            let bytes = withUnsafeBytes(of: &address) { Array($0.prefix(16)) }
+            guard bytes.count == 16 else { return true }
+
+            let mappedV4 = bytes.prefix(10).allSatisfy { $0 == 0 } &&
+                bytes[10] == 0xff && bytes[11] == 0xff
+            let compatibleV4 = bytes.prefix(12).allSatisfy { $0 == 0 }
+            let nat64WellKnown = bytes[0] == 0x00 && bytes[1] == 0x64 &&
+                bytes[2] == 0xff && bytes[3] == 0x9b &&
+                bytes[4...11].allSatisfy { $0 == 0 }
+            if mappedV4 || compatibleV4 || nat64WellKnown {
+                return isNonPublicIPv4(Array(bytes[12...15]))
+            }
+
+            let unspecified = bytes.allSatisfy { $0 == 0 }
+            let loopback = bytes.prefix(15).allSatisfy { $0 == 0 } && bytes[15] == 1
+            let uniqueLocal = (bytes[0] & 0xfe) == 0xfc
+            let linkLocal = bytes[0] == 0xfe && (bytes[1] & 0xc0) == 0x80
+            let siteLocal = bytes[0] == 0xfe && (bytes[1] & 0xc0) == 0xc0
+            let multicast = bytes[0] == 0xff
+            let documentation = bytes[0] == 0x20 && bytes[1] == 0x01 &&
+                bytes[2] == 0x0d && bytes[3] == 0xb8
+            return unspecified || loopback || uniqueLocal || linkLocal ||
+                siteLocal || multicast || documentation
         }
-        if host.hasPrefix("::ffff:") {
-            let mapped = String(host.dropFirst(7))
-            return isPrivateNetworkHost(mapped)
+
+        // Invalid numeric-looking literals must not fall through to public DNS.
+        if host.contains(":") || host.hasPrefix("0x") ||
+            host.allSatisfy({ $0.isNumber || $0 == "." }) {
+            return true
         }
         return false
     }
-
     // ------------------------------------------------------------------ navigation
     func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
                  preferences: WKWebpagePreferences, decisionHandler: @escaping (WKNavigationActionPolicy, WKWebpagePreferences) -> Void) {
@@ -673,13 +721,14 @@ public class StrasseWebkitPlugin: NSObject, FlutterPlugin, FlutterStreamHandler 
                 result(FlutterError(code: "vault_extensions", message: "La gestion des extensions est indisponible pendant l’utilisation de StrasseVault.", details: nil))
                 return
             }
-            do {
-                try installExtension(path: a["path"] as? String ?? "")
-                rebuildAll()
-                emit(["type": "extensions"])
+            installExtension(path: a["path"] as? String ?? "") { error in
+                if let error = error {
+                    result(FlutterError(code: "ext", message: error.localizedDescription, details: nil))
+                    return
+                }
+                self.rebuildAll()
+                self.emit(["type": "extensions"])
                 result(nil)
-            } catch {
-                result(FlutterError(code: "ext", message: "\(error.localizedDescription)", details: nil))
             }
         case "ext.installUrl":
             guard !tabs.values.contains(where: { $0.secret }) else {
@@ -724,7 +773,11 @@ public class StrasseWebkitPlugin: NSObject, FlutterPlugin, FlutterStreamHandler 
         let hosts = a["blockHosts"] as? [String] ?? []
         blockHosts = Set(hosts.map { $0.lowercased() })
         cfg.webkitRules = a["webkitRules"] as? String ?? ""
-        compileShield { self.rebuildAll() }
+        compileShield {
+            self.restoreExtensionRuleLists {
+                self.rebuildAll()
+            }
+        }
     }
 
     func compileShield(_ done: @escaping () -> Void) {
@@ -736,7 +789,7 @@ public class StrasseWebkitPlugin: NSObject, FlutterPlugin, FlutterStreamHandler 
             rules.append(contentsOf: adblockRules)
         }
 
-        let localAddressPattern = #"^https?://(localhost|[^/]+\.localhost|[^/]+\.local|[^/]+\.lan|[^/]+\.internal|home\.arpa|[^/]+\.home\.arpa|127\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}|10\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}|172\.(1[6-9]|2[0-9]|3[01])\.[0-9]{1,3}\.[0-9]{1,3}|192\.168\.[0-9]{1,3}\.[0-9]{1,3}|169\.254\.[0-9]{1,3}\.[0-9]{1,3}|\[?(::1|::ffff:[0-9a-fA-F:.]+|fc[0-9a-fA-F:]+|fd[0-9a-fA-F:]+|fe80:[0-9a-fA-F:]+)\]?)[:/]"#
+        let localAddressPattern = #"^https?://(localhost|[^/]+\.localhost|[^/]+\.local|[^/]+\.lan|[^/]+\.internal|[^/]+\.localdomain|[^/]+\.home|[^/]+\.private|home\.arpa|[^/]+\.home\.arpa|0\.[0-9.]+|10\.[0-9.]+|100\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\.[0-9.]+|127\.[0-9.]+|169\.254\.[0-9.]+|172\.(1[6-9]|2[0-9]|3[01])\.[0-9.]+|192\.(0\.(0|2)|88\.99|168)\.[0-9.]+|198\.(18|19)\.[0-9.]+|198\.51\.100\.[0-9.]+|203\.0\.113\.[0-9.]+|22[4-9]\.[0-9.]+|23[0-9]\.[0-9.]+|24[0-9]\.[0-9.]+|25[0-5]\.[0-9.]+|\[(::[0-9a-fA-F:.]*|fc[0-9a-fA-F:]+|fd[0-9a-fA-F:]+|fe[89ab][0-9a-fA-F:]+|ff[0-9a-fA-F:]+|fec[0-9a-fA-F:]+|2001:db8:[0-9a-fA-F:]+)\])[:/]"#
         rules.append([
             "trigger": [
                 "url-filter": localAddressPattern,
@@ -868,7 +921,7 @@ public class StrasseWebkitPlugin: NSObject, FlutterPlugin, FlutterStreamHandler 
                     let matches = (meta["matches"] as? [String]) ?? [".*"]
                     let wrapped = "(function(){var __m=\(jsArray(matches));if(!__m.some(function(r){return new RegExp(r).test(location.href)}))return;\n\(src)\n})();"
                     let atStart = (meta["runAt"] as? String) == "start"
-                    uc.addUserScript(WKUserScript(source: wrapped, injectionTime: atStart ? .atDocumentStart : .atDocumentEnd, forMainFrameOnly: false))
+                    uc.addUserScript(WKUserScript(source: wrapped, injectionTime: atStart ? .atDocumentStart : .atDocumentEnd, forMainFrameOnly: true))
                 }
             }
             for (id, list) in extRuleLists where isEnabled(id) { uc.add(list) }
@@ -939,51 +992,130 @@ public class StrasseWebkitPlugin: NSObject, FlutterPlugin, FlutterStreamHandler 
         return "^" + s + "$"
     }
 
-    func installExtension(path: String) throws {
+    func installExtension(path: String, completion: @escaping (Error?) -> Void) {
         let url = URL(fileURLWithPath: path)
         let ext = url.pathExtension.lowercased()
         let id = "ext-" + UUID().uuidString.prefix(8).lowercased()
         let dir = extDir.appendingPathComponent(id, isDirectory: true)
-        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        if ext == "js" {
-            let src = try String(contentsOf: url, encoding: .utf8)
-            try src.write(to: dir.appendingPathComponent("script.js"), atomically: true, encoding: .utf8)
-            var matches = (headerValues(src, "match") + headerValues(src, "include")).map(patternToRegex)
-            if matches.isEmpty { matches = [".*"] }
-            let runAt = (headerValues(src, "run-at").first ?? "").contains("start") ? "start" : "end"
-            try writeMeta(id, [
-                "id": id,
-                "name": headerValues(src, "name").first ?? url.deletingPathExtension().lastPathComponent,
-                "version": headerValues(src, "version").first ?? "1.0",
-                "description": headerValues(src, "description").first ?? "Script utilisateur",
-                "enabled": true, "kind": "userScript", "matches": matches, "runAt": runAt,
-            ])
-        } else if ext == "json" {
-            let json = try String(contentsOf: url, encoding: .utf8)
-            guard let d = json.data(using: .utf8), (try JSONSerialization.jsonObject(with: d)) is [Any] else {
-                try? FileManager.default.removeItem(at: dir)
-                throw NSError(domain: "pyramid", code: 1, userInfo: [NSLocalizedDescriptionKey: "Le JSON doit être une liste de règles de blocage WebKit."])
+
+        do {
+            let attributes = try FileManager.default.attributesOfItem(atPath: path)
+            let size = (attributes[.size] as? NSNumber)?.intValue ?? 0
+            guard size > 0 && size <= 50 * 1024 * 1024 else {
+                throw NSError(domain: "strasse.extensions", code: 10, userInfo: [
+                    NSLocalizedDescriptionKey: "Le fichier d’extension doit peser entre 1 octet et 50 Mo."
+                ])
             }
+
+            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            if ext == "js" {
+                let src = try String(contentsOf: url, encoding: .utf8)
+                try src.write(to: dir.appendingPathComponent("script.js"), atomically: true, encoding: .utf8)
+                var matches = (headerValues(src, "match") + headerValues(src, "include")).map(patternToRegex)
+                if matches.isEmpty { matches = [".*"] }
+                let runAt = (headerValues(src, "run-at").first ?? "").contains("start") ? "start" : "end"
+                try writeMeta(id, [
+                    "id": id,
+                    "name": headerValues(src, "name").first ?? url.deletingPathExtension().lastPathComponent,
+                    "version": headerValues(src, "version").first ?? "1.0",
+                    "description": headerValues(src, "description").first ?? "Script utilisateur",
+                    "enabled": true, "kind": "userScript", "matches": matches, "runAt": runAt,
+                ])
+                completion(nil)
+                return
+            }
+
+            guard ext == "json" else {
+                throw NSError(domain: "strasse.extensions", code: 2, userInfo: [
+                    NSLocalizedDescriptionKey: "Formats pris en charge : scripts JS et règles JSON WebKit."
+                ])
+            }
+
+            let json = try String(contentsOf: url, encoding: .utf8)
+            guard let data = json.data(using: .utf8),
+                  let decoded = try JSONSerialization.jsonObject(with: data) as? [[String: Any]] else {
+                throw NSError(domain: "strasse.extensions", code: 1, userInfo: [
+                    NSLocalizedDescriptionKey: "Le JSON doit être une liste de règles de blocage WebKit."
+                ])
+            }
+            guard !decoded.isEmpty else {
+                throw NSError(domain: "strasse.extensions", code: 3, userInfo: [
+                    NSLocalizedDescriptionKey: "La liste de règles WebKit est vide."
+                ])
+            }
+
             try json.write(to: dir.appendingPathComponent("rules.json"), atomically: true, encoding: .utf8)
-            try writeMeta(id, [
-                "id": id, "name": url.deletingPathExtension().lastPathComponent, "version": "1.0",
-                "description": "Règles de blocage", "enabled": true, "kind": "ruleList",
-            ])
-            WKContentRuleListStore.default().compileContentRuleList(forIdentifier: id, encodedContentRuleList: json) { list, error in
+            WKContentRuleListStore.default().compileContentRuleList(
+                forIdentifier: id,
+                encodedContentRuleList: json
+            ) { list, error in
                 DispatchQueue.main.async {
-                    if let list = list {
+                    guard let list = list else {
+                        try? FileManager.default.removeItem(at: dir)
+                        completion(error ?? NSError(domain: "strasse.extensions", code: 4, userInfo: [
+                            NSLocalizedDescriptionKey: "WebKit n’a pas pu compiler cette liste de règles."
+                        ]))
+                        return
+                    }
+
+                    do {
+                        try self.writeMeta(id, [
+                            "id": id,
+                            "name": url.deletingPathExtension().lastPathComponent,
+                            "version": "1.0",
+                            "description": "Règles de blocage WebKit",
+                            "enabled": true,
+                            "kind": "ruleList",
+                        ])
                         self.extRuleLists[id] = list
-                        self.rebuildAll()
-                    } else {
-                        self.emit(["type": "notice", "message": "Règles invalides : \(error?.localizedDescription ?? "")"])
-                        self.uninstallExtension(id: id)
-                        self.emit(["type": "extensions"])
+                        completion(nil)
+                    } catch {
+                        try? FileManager.default.removeItem(at: dir)
+                        completion(error)
                     }
                 }
             }
-        } else {
+        } catch {
             try? FileManager.default.removeItem(at: dir)
-            throw NSError(domain: "pyramid", code: 2, userInfo: [NSLocalizedDescriptionKey: "Format non pris en charge (.js, .json ou .zip)."])
+            completion(error)
+        }
+    }
+
+    func restoreExtensionRuleLists(_ completion: @escaping () -> Void) {
+        let extensions = readExtensions().filter { ($0["kind"] as? String) == "ruleList" }
+        if extensions.isEmpty {
+            completion()
+            return
+        }
+
+        let group = DispatchGroup()
+        for meta in extensions {
+            guard let id = meta["id"] as? String else { continue }
+            let path = extDir.appendingPathComponent(id).appendingPathComponent("rules.json")
+            guard let json = try? String(contentsOf: path, encoding: .utf8) else {
+                emit(["type": "notice", "message": "Une liste de règles iOS est absente ou illisible."])
+                continue
+            }
+            group.enter()
+            WKContentRuleListStore.default().compileContentRuleList(
+                forIdentifier: id,
+                encodedContentRuleList: json
+            ) { list, error in
+                DispatchQueue.main.async {
+                    if let list = list {
+                        self.extRuleLists[id] = list
+                    } else {
+                        self.emit([
+                            "type": "notice",
+                            "message": "Une liste de règles iOS n’a pas pu être rechargée : \(error?.localizedDescription ?? "")"
+                        ])
+                    }
+                    group.leave()
+                }
+            }
+        }
+        group.notify(queue: .main) {
+            completion()
         }
     }
 

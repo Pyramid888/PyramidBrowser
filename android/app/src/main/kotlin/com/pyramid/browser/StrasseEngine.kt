@@ -574,6 +574,25 @@ class StrasseEngine(private val activity: MainActivity, messenger: BinaryMesseng
     // ------------------------------------------------------------------------------ délégués de session
     private fun hostOf(url: String): String = try { URI(url).host ?: "" } catch (e: Exception) { "" }
 
+    private fun isNonPublicIpv4(bytes: ByteArray): Boolean {
+        if (bytes.size != 4) return false
+        val a = bytes[0].toInt() and 0xff
+        val b = bytes[1].toInt() and 0xff
+        val c = bytes[2].toInt() and 0xff
+        return a == 0 || a == 10 || a == 127 ||
+            (a == 100 && b in 64..127) ||
+            (a == 169 && b == 254) ||
+            (a == 172 && b in 16..31) ||
+            (a == 192 && b == 0) ||
+            (a == 192 && b == 2) ||
+            (a == 192 && b == 88 && c == 99) ||
+            (a == 192 && b == 168) ||
+            (a == 198 && (b == 18 || b == 19)) ||
+            (a == 198 && b == 51 && c == 100) ||
+            (a == 203 && b == 0 && c == 113) ||
+            a >= 224
+    }
+
     private fun isPrivateNetworkHost(rawHost: String): Boolean {
         val host = rawHost.trim().lowercase()
             .removePrefix("[").removeSuffix("]")
@@ -582,39 +601,53 @@ class StrasseEngine(private val activity: MainActivity, messenger: BinaryMesseng
         if (host == "localhost" || host.endsWith(".localhost") ||
             host.endsWith(".local") || host.endsWith(".lan") ||
             host.endsWith(".internal") || host.endsWith(".localdomain") ||
+            host.endsWith(".home") || host.endsWith(".private") ||
             host == "home.arpa" || host.endsWith(".home.arpa") ||
             (!host.contains('.') && !host.contains(':'))) {
             return true
         }
 
-        // Never resolve an arbitrary hostname here: only parse numeric literals.
-        if (!host.contains(':') && !host.matches(Regex("[0-9.]+"))) return false
-        val address = try { InetAddress.getByName(host) } catch (_: Exception) { return false }
-        val bytes = address.address
-        if (bytes.size == 4) {
-            val a = bytes[0].toInt() and 0xff
-            val b = bytes[1].toInt() and 0xff
-            return a == 0 || a == 10 || a == 127 ||
-                (a == 169 && b == 254) ||
-                (a == 172 && b in 16..31) ||
-                (a == 192 && b == 168)
-        }
-        if (bytes.size == 16) {
-            val mappedV4 = bytes.take(10).all { it == 0.toByte() } &&
-                bytes[10] == 0xff.toByte() && bytes[11] == 0xff.toByte()
-            if (mappedV4) {
-                val a = bytes[12].toInt() and 0xff
-                val b = bytes[13].toInt() and 0xff
-                return a == 0 || a == 10 || a == 127 ||
-                    (a == 169 && b == 254) ||
-                    (a == 172 && b in 16..31) ||
-                    (a == 192 && b == 168)
+        // Parse IPv4 numerically to avoid DNS resolution or legacy numeric forms.
+        if (!host.contains(':')) {
+            if (!host.all { it.isDigit() || it == '.' }) {
+                return host.startsWith("0x")
             }
-            val uniqueLocal = (bytes[0].toInt() and 0xfe) == 0xfc
-            return address.isAnyLocalAddress || address.isLoopbackAddress ||
-                address.isLinkLocalAddress || address.isSiteLocalAddress || uniqueLocal
+            val parts = host.split('.')
+            if (parts.size != 4) return true
+            val values = parts.map { it.toIntOrNull() ?: return true }
+            if (values.any { it !in 0..255 }) return true
+            return isNonPublicIpv4(ByteArray(4) { values[it].toByte() })
         }
-        return false
+
+        // A colon makes this an IPv6 literal; hostnames are never resolved here.
+        val address = try { InetAddress.getByName(host) } catch (_: Exception) { return true }
+        val bytes = address.address
+        if (bytes.size != 16) return true
+
+        val mappedV4 = bytes.take(10).all { it == 0.toByte() } &&
+            bytes[10] == 0xff.toByte() && bytes[11] == 0xff.toByte()
+        val compatibleV4 = bytes.take(12).all { it == 0.toByte() }
+        val nat64WellKnown = bytes[0] == 0x00.toByte() &&
+            bytes[1] == 0x64.toByte() &&
+            bytes[2] == 0xff.toByte() &&
+            bytes[3] == 0x9b.toByte() &&
+            bytes.sliceArray(4..11).all { it == 0.toByte() }
+        if (mappedV4 || compatibleV4 || nat64WellKnown) {
+            return isNonPublicIpv4(bytes.copyOfRange(12, 16))
+        }
+
+        val uniqueLocal = (bytes[0].toInt() and 0xfe) == 0xfc
+        val documentation = bytes[0] == 0x20.toByte() &&
+            bytes[1] == 0x01.toByte() &&
+            bytes[2] == 0x0d.toByte() &&
+            bytes[3] == 0xb8.toByte()
+        return address.isAnyLocalAddress ||
+            address.isLoopbackAddress ||
+            address.isLinkLocalAddress ||
+            address.isSiteLocalAddress ||
+            address.isMulticastAddress ||
+            uniqueLocal ||
+            documentation
     }
 
     private fun installDelegates(t: TabHolder) {
