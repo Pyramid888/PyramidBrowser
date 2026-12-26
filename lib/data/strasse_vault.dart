@@ -590,8 +590,6 @@ class StrasseVault {
 
     if (!await sealedFile.exists() && await sealedBackup.exists()) {
       await sealedBackup.rename(sealedFile.path);
-    } else if (await sealedFile.exists() && await sealedBackup.exists()) {
-      await sealedBackup.delete();
     }
 
     // Une restauration interrompue ne doit jamais laisser un bloc partiellement
@@ -667,16 +665,37 @@ class StrasseVault {
       if (await clearFile.exists()) await clearFile.delete();
       await temporary.rename(clearFile.path);
       await protectPath(clearFile.path);
+      if (await sealedBackup.exists()) await sealedBackup.delete();
     } catch (_) {
       if (!outputClosed) await output.close();
       if (await temporary.exists()) {
         await eraseTemporaryFile(temporary);
       }
-      // Si la protection de fichier iOS échoue après renommage, on remet
-      // immédiatement le contenu sous chiffrement avant de remonter l'erreur.
+
+      // Une sauvegarde antérieure n'est supprimée qu'après restauration
+      // complète et vérification de l'authentification de chaque bloc.
+      if (await sealedBackup.exists()) {
+        if (await sealedFile.exists()) await sealedFile.delete();
+        await sealedBackup.rename(sealedFile.path);
+        await restoreFile(
+          sealedFile: sealedFile,
+          clearFile: clearFile,
+          purpose: purpose,
+          rootKeyOverride: rootKeyOverride,
+        );
+        return;
+      }
+
+      // Si la protection iOS échoue après renommage, le fichier restauré
+      // reste chiffré avant que l'erreur ne soit remontée.
       if (await clearFile.exists()) {
         try {
-          await sealFile(clearFile: clearFile, sealedFile: sealedFile, purpose: purpose);
+          await sealFile(
+            clearFile: clearFile,
+            sealedFile: sealedFile,
+            purpose: purpose,
+            rootKeyOverride: rootKeyOverride,
+          );
         } catch (_) {}
       }
       rethrow;
