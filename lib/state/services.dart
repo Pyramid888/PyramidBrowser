@@ -590,12 +590,48 @@ class AppServices {
       await StrasseVault.lock();
       return;
     }
-    await vault.downloads.lockAndSeal();
-    await vault.db.closeAndSeal();
-    vault.downloads.dispose();
-    vault.cipher.dispose();
+
+    Object? failure;
+    StackTrace? failureStack;
+    try {
+      await vault.downloads.lockAndSeal();
+    } catch (error, stackTrace) {
+      failure = error;
+      failureStack = stackTrace;
+    }
+
+    try {
+      await vault.db.closeAndSeal();
+    } catch (error, stackTrace) {
+      failure ??= error;
+      failureStack ??= stackTrace;
+    }
+
+    try {
+      vault.downloads.dispose();
+    } catch (error, stackTrace) {
+      failure ??= error;
+      failureStack ??= stackTrace;
+    }
+
+    try {
+      vault.cipher.dispose();
+    } catch (error, stackTrace) {
+      failure ??= error;
+      failureStack ??= stackTrace;
+    }
+
     _vault = null;
-    await StrasseVault.lock();
+    try {
+      await StrasseVault.lock();
+    } catch (error, stackTrace) {
+      failure ??= error;
+      failureStack ??= stackTrace;
+    }
+
+    if (failure != null) {
+      Error.throwWithStackTrace(failure, failureStack ?? StackTrace.current);
+    }
   }
 
   static Future<void> startEngine() {

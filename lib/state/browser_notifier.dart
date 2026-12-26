@@ -355,37 +355,69 @@ class BrowserNotifier extends StateNotifier<BrowserState> {
 
   Future<void> lockSecretTabs() async {
     final secretIds = state.tabs.where((tab) => tab.isSecret).map((tab) => tab.id).toList();
+    Object? failure;
+    StackTrace? failureStack;
+
     for (final id in secretIds) {
       final current = _tab(id);
-      if (current != null) {
-        final updated = state.copyWith(
-          tabs: state.tabs.where((tab) => tab.id != id).toList(),
-          groups: state.groups.where((group) => state.tabs.any((tab) => tab.id != id && tab.groupId == group.id)).toList(),
-          secretView: false,
-        );
-        state = updated;
-        if (!current.sleeping) await _engine.closeTab(id);
+      if (current == null) continue;
+      state = state.copyWith(
+        tabs: state.tabs.where((tab) => tab.id != id).toList(),
+        groups: state.groups.where((group) => state.tabs.any((tab) => tab.id != id && tab.groupId == group.id)).toList(),
+        secretView: false,
+      );
+      if (!current.sleeping) {
+        try {
+          await _engine.closeTab(id);
+        } catch (error, stackTrace) {
+          failure ??= error;
+          failureStack ??= stackTrace;
+        }
       }
     }
 
     if (secretIds.isNotEmpty) {
-      await _engine.clearSecretData();
+      try {
+        await _engine.clearSecretData();
+      } catch (error, stackTrace) {
+        failure ??= error;
+        failureStack ??= stackTrace;
+      }
+
       final standardTabs = state.tabs.where((tab) => !tab.isSecret).toList();
-      if (standardTabs.isEmpty) {
-        state = state.copyWith(secretView: false);
-        await openTab();
-      } else {
-        state = state.copyWith(secretView: false);
-        if (state.active == null || state.active!.isSecret) {
+      state = state.copyWith(secretView: false);
+      try {
+        if (standardTabs.isEmpty) {
+          await openTab();
+        } else if (state.active == null || state.active!.isSecret) {
           await selectTab(standardTabs.last.id);
         } else {
           _scheduleSave();
         }
+      } catch (error, stackTrace) {
+        failure ??= error;
+        failureStack ??= stackTrace;
       }
     }
+
     ref.read(secretUnlockedProvider.notifier).state = false;
-    await ref.read(servicesProvider).lockVault();
-    await _refreshEngineSecurityMode();
+    try {
+      await ref.read(servicesProvider).lockVault();
+    } catch (error, stackTrace) {
+      failure ??= error;
+      failureStack ??= stackTrace;
+    }
+
+    try {
+      await _refreshEngineSecurityMode();
+    } catch (error, stackTrace) {
+      failure ??= error;
+      failureStack ??= stackTrace;
+    }
+
+    if (failure != null) {
+      Error.throwWithStackTrace(failure, failureStack ?? StackTrace.current);
+    }
   }
 
   Future<void> setSecretView(bool secret) async {
