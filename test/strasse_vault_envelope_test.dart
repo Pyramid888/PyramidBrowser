@@ -92,6 +92,34 @@ void main() {
     check.masterKey.fillRange(0, check.masterKey.length, 0);
   });
 
+
+  test('stored Argon2id parameters remain usable across codec defaults', () async {
+    const phrase = 'compatible phrase across parameter revisions';
+    final olderCodec = VaultEnvelopeCodec(
+      memoryKiB: 8192,
+      iterations: 2,
+      parallelism: 1,
+    );
+    final document = await olderCodec.wrapMasterKey(
+      masterKey,
+      phrase,
+      deviceSecret: deviceSecret,
+    );
+
+    final currentCodec = VaultEnvelopeCodec(
+      memoryKiB: 4096,
+      iterations: 1,
+      parallelism: 1,
+    );
+    final opened = await currentCodec.unwrapMasterKey(
+      Map<String, dynamic>.from(document),
+      phrase,
+      deviceSecret: deviceSecret,
+    );
+    expect(opened.masterKey, masterKey);
+    opened.masterKey.fillRange(0, opened.masterKey.length, 0);
+  });
+
   test('malformed base64 and invalid envelope sizes are rejected', () async {
     final document = await codec.wrapMasterKey(
       masterKey,
