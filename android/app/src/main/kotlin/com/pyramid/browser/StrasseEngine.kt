@@ -34,6 +34,7 @@ import org.mozilla.geckoview.WebResponse
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.net.URI
+import java.net.InetAddress
 import android.app.PictureInPictureParams
 import android.app.PendingIntent
 import android.app.NotificationChannel
@@ -554,6 +555,49 @@ class StrasseEngine(private val activity: MainActivity, messenger: BinaryMesseng
     // ------------------------------------------------------------------------------ délégués de session
     private fun hostOf(url: String): String = try { URI(url).host ?: "" } catch (e: Exception) { "" }
 
+    private fun isPrivateNetworkHost(rawHost: String): Boolean {
+        val host = rawHost.trim().lowercase()
+            .removePrefix("[").removeSuffix("]")
+            .substringBefore('%').trimEnd('.')
+        if (host.isEmpty()) return true
+        if (host == "localhost" || host.endsWith(".localhost") ||
+            host.endsWith(".local") || host.endsWith(".lan") ||
+            host.endsWith(".internal") || host.endsWith(".localdomain") ||
+            host == "home.arpa" || host.endsWith(".home.arpa") ||
+            (!host.contains('.') && !host.contains(':'))) {
+            return true
+        }
+
+        // Never resolve an arbitrary hostname here: only parse numeric literals.
+        if (!host.contains(':') && !host.matches(Regex("[0-9a-fxX.]+"))) return false
+        val address = try { InetAddress.getByName(host) } catch (_: Exception) { return false }
+        val bytes = address.address
+        if (bytes.size == 4) {
+            val a = bytes[0].toInt() and 0xff
+            val b = bytes[1].toInt() and 0xff
+            return a == 0 || a == 10 || a == 127 ||
+                (a == 169 && b == 254) ||
+                (a == 172 && b in 16..31) ||
+                (a == 192 && b == 168)
+        }
+        if (bytes.size == 16) {
+            val mappedV4 = bytes.take(10).all { it == 0.toByte() } &&
+                bytes[10] == 0xff.toByte() && bytes[11] == 0xff.toByte()
+            if (mappedV4) {
+                val a = bytes[12].toInt() and 0xff
+                val b = bytes[13].toInt() and 0xff
+                return a == 0 || a == 10 || a == 127 ||
+                    (a == 169 && b == 254) ||
+                    (a == 172 && b in 16..31) ||
+                    (a == 192 && b == 168)
+            }
+            val uniqueLocal = (bytes[0].toInt() and 0xfe) == 0xfc
+            return address.isAnyLocalAddress || address.isLoopbackAddress ||
+                address.isLinkLocalAddress || address.isSiteLocalAddress || uniqueLocal
+        }
+        return false
+    }
+
     private fun installDelegates(t: TabHolder) {
         val id = t.id
         val s = t.session
@@ -576,6 +620,10 @@ class StrasseEngine(private val activity: MainActivity, messenger: BinaryMesseng
                 val uri = request.uri
                 val parsed = Uri.parse(uri)
                 val scheme = parsed.scheme?.lowercase() ?: return GeckoResult.fromValue(AllowOrDeny.DENY)
+                if ((scheme == "http" || scheme == "https") &&
+                    isPrivateNetworkHost(parsed.host ?: "")) {
+                    return GeckoResult.fromValue(AllowOrDeny.DENY)
+                }
 
                 // Only well-known external protocols may leave the browser.
                 // Arbitrary intent:// URIs can carry component, package and selector data.
