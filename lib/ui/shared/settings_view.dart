@@ -1,5 +1,3 @@
-import 'dart:convert';
-import 'package:crypto/crypto.dart';
 import 'package:flutter/material.dart' hide Text, Actions;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:package_info_plus/package_info_plus.dart';
@@ -12,11 +10,10 @@ import 'actions.dart';
 import 'feature_panels.dart';
 import 'shortcuts.dart';
 import '../../data/models.dart';
+import '../../data/strasse_vault.dart';
 import '../../state/browser_notifier.dart';
 import '../../state/providers.dart';
 import 'common.dart';
-
-String hashPassword(String pw) => sha256.convert(utf8.encode('pyramid-secret:$pw')).toString();
 
 /// Broyeur : efface en un clic cache, cookies, stockage local, historique et onglets.
 Future<void> runShredder(BuildContext context, WidgetRef ref) async {
@@ -114,39 +111,8 @@ class SettingsView extends ConsumerWidget {
         subtitle: const Text('Efface tout en un clic'),
         onTap: () => runShredder(context, ref),
       ),
-      section('Mode Secret'),
-      ListTile(
-        title: const Text('Verrouillage'),
-        trailing: DropdownButton<SecretLock>(
-          value: s.secretLock,
-          underline: const SizedBox.shrink(),
-          items: const [
-            DropdownMenuItem(value: SecretLock.none, child: Text('Aucun')),
-            DropdownMenuItem(value: SecretLock.biometric, child: Text('Empreinte / Face ID')),
-            DropdownMenuItem(value: SecretLock.password, child: Text('Mot de passe')),
-          ],
-          onChanged: (v) async {
-            if (v == SecretLock.password && s.secretPasswordHash.isEmpty) {
-              final pw = await promptText(context, 'Définir un mot de passe', obscure: true);
-              if (pw == null || pw.length < 4) {
-                toast(ref, '4 caractères minimum');
-                return;
-              }
-              sn.update((x) => x.copyWith(secretLock: v, secretPasswordHash: hashPassword(pw)));
-            } else {
-              sn.update((x) => x.copyWith(secretLock: v));
-            }
-          },
-        ),
-      ),
-      if (s.secretLock == SecretLock.password)
-        ListTile(
-          title: const Text('Changer le mot de passe'),
-          onTap: () async {
-            final pw = await promptText(context, 'Nouveau mot de passe', obscure: true);
-            if (pw != null && pw.length >= 4) sn.update((x) => x.copyWith(secretPasswordHash: hashPassword(pw)));
-          },
-        ),
+      section('StrasseVault'),
+      const _StrasseVaultSettingsPanel(),
       section('Affichage'),
       ListTile(
         title: const Text('Thème'),
@@ -325,6 +291,200 @@ class SettingsView extends ConsumerWidget {
       ),
       const SizedBox(height: 24),
     ]);
+  }
+}
+
+class _StrasseVaultSettingsPanel extends ConsumerStatefulWidget {
+  const _StrasseVaultSettingsPanel({super.key});
+
+  @override
+  ConsumerState<_StrasseVaultSettingsPanel> createState() => _StrasseVaultSettingsPanelState();
+}
+
+class _StrasseVaultSettingsPanelState extends ConsumerState<_StrasseVaultSettingsPanel> {
+  bool? _biometricEnabled;
+  bool _biometricAvailable = false;
+  bool _busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadBiometricState();
+  }
+
+  Future<void> _loadBiometricState() async {
+    final values = await Future.wait<bool>([
+      StrasseVault.canUseBiometrics(),
+      StrasseVault.biometricUnlockEnabled(),
+    ]);
+    if (!mounted) return;
+    setState(() {
+      _biometricAvailable = values[0];
+      _biometricEnabled = values[1];
+    });
+  }
+
+  Future<void> _openVault() async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      final unlocked = ref.read(servicesProvider).vaultUnlocked;
+      final allowed = unlocked || await ensureVaultAccess(context, ref);
+      if (allowed && mounted) {
+        await ref.read(browserProvider.notifier).setSecretView(true);
+      }
+    } catch (error) {
+      if (mounted) toast(ref, 'Impossible d’ouvrir StrasseVault : $error');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _lockVault() async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      await ref.read(browserProvider.notifier).lockSecretTabs();
+    } catch (error) {
+      if (mounted) toast(ref, 'Impossible de verrouiller StrasseVault : $error');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _toggleBiometrics(bool enabled) async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      if (enabled && !ref.read(servicesProvider).vaultUnlocked) {
+        final allowed = await ensureVaultAccess(context, ref);
+        if (!allowed) return;
+      }
+      await StrasseVault.setBiometricUnlockEnabled(enabled);
+      if (mounted) {
+        setState(() => _biometricEnabled = enabled);
+        toast(ref, enabled
+            ? 'Déverrouillage biométrique activé'
+            : 'Déverrouillage biométrique désactivé');
+      }
+    } catch (error) {
+      if (mounted) toast(ref, 'Impossible de modifier le déverrouillage biométrique : $error');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _changePassphrase() async {
+    if (_busy || !ref.read(servicesProvider).vaultUnlocked) return;
+    final current = await promptText(
+      context,
+      'Phrase secrète actuelle',
+      obscure: true,
+    );
+    if (current == null || !mounted) return;
+    final next = await promptText(
+      context,
+      'Nouvelle phrase secrète (12 caractères minimum)',
+      obscure: true,
+    );
+    if (next == null || !mounted) return;
+    final confirmation = await promptText(
+      context,
+      'Confirmer la nouvelle phrase secrète',
+      obscure: true,
+    );
+    if (confirmation == null || !mounted) return;
+    if (next != confirmation) {
+      toast(ref, 'Les deux nouvelles phrases secrètes ne correspondent pas.');
+      return;
+    }
+
+    setState(() => _busy = true);
+    try {
+      await StrasseVault.changePassphrase(current, next);
+      if (mounted) toast(ref, 'Phrase secrète StrasseVault modifiée.');
+    } catch (error) {
+      if (mounted) toast(ref, 'Impossible de modifier la phrase secrète : $error');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final unlocked = ref.watch(secretUnlockedProvider) &&
+        ref.watch(servicesProvider).vaultUnlocked;
+    final colors = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 12),
+      child: Card(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 4),
+          child: Column(
+            children: [
+              ListTile(
+                leading: Icon(
+                  unlocked ? Icons.lock_open_rounded : Icons.shield_outlined,
+                  color: unlocked ? colors.primary : colors.secondary,
+                ),
+                title: const Text('Espace privé'),
+                subtitle: Text(unlocked
+                    ? 'StrasseVault est déverrouillé.'
+                    : 'Mots de passe et données sensibles protégés séparément.'),
+                trailing: _busy
+                    ? const SizedBox(
+                        width: 20,
+                        height: 20,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : Icon(unlocked ? Icons.open_in_new_rounded : Icons.lock_rounded),
+                onTap: _busy ? null : _openVault,
+              ),
+              if (unlocked)
+                ListTile(
+                  leading: const Icon(Icons.lock_outline_rounded),
+                  title: const Text('Verrouiller StrasseVault'),
+                  onTap: _busy ? null : _lockVault,
+                ),
+              ListTile(
+                leading: const Icon(Icons.fingerprint_rounded),
+                title: const Text('Déverrouillage biométrique / Windows Hello'),
+                subtitle: Text(!_biometricAvailable
+                    ? 'Non disponible sur cet appareil.'
+                    : (_biometricEnabled == true
+                        ? 'Activé pour ce périphérique.'
+                        : 'Désactivé.')),
+                trailing: Switch(
+                  value: _biometricEnabled ?? false,
+                  onChanged: _busy || !_biometricAvailable || _biometricEnabled == null
+                      ? null
+                      : _toggleBiometrics,
+                ),
+              ),
+              ListTile(
+                leading: const Icon(Icons.key_rounded),
+                title: const Text('Modifier la phrase secrète'),
+                subtitle: Text(unlocked
+                    ? 'Vérification de la phrase actuelle obligatoire.'
+                    : 'Déverrouillez le coffre pour modifier sa phrase secrète.'),
+                enabled: unlocked && !_busy,
+                onTap: _changePassphrase,
+              ),
+              const Padding(
+                padding: EdgeInsets.fromLTRB(16, 0, 16, 12),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    'Verrouillage automatique après 5 minutes d’inactivité et lorsque l’application passe en arrière-plan.',
+                    style: TextStyle(fontSize: 12),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 }
 
