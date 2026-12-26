@@ -380,8 +380,15 @@ class StrasseEngine(private val activity: MainActivity, messenger: BinaryMesseng
 
     private fun closeTab(id: String) {
         val t = tabs.remove(id) ?: return
-        t.view?.releaseSession()
-        t.session.close()
+        try {
+            t.session.stop()
+        } finally {
+            t.view?.releaseSession()
+            t.view = null
+            ports.remove(id)
+            t.session.close()
+        }
+        if (selectedId == id) selectedId = null
         if (t.secret && tabs.values.none { it.secret }) {
             runtime?.webExtensionController?.enableExtensionProcessSpawning()
         }
@@ -546,10 +553,22 @@ class StrasseEngine(private val activity: MainActivity, messenger: BinaryMesseng
     }
 
     private fun clearData(secretOnly: Boolean, result: MethodChannel.Result) {
-        if (secretOnly) { result.success(null); return } // les sessions privées s'effacent d'elles-mêmes
+        if (secretOnly) {
+            val secretIds = tabs.values.filter { it.secret }.map { it.id }
+            try {
+                secretIds.forEach { closeTab(it) }
+                result.success(null)
+            } catch (error: Throwable) {
+                result.error("secret_cleanup", error.message ?: "Impossible de fermer toutes les sessions privées.", null)
+            }
+            return
+        }
         val rt = runtime
         if (rt == null) { result.success(null); return }
-        rt.storageController.clearData(StorageController.ClearFlags.ALL).done({ result.success(null) }, { result.success(null) })
+        rt.storageController.clearData(StorageController.ClearFlags.ALL).done(
+            { result.success(null) },
+            { error -> result.error("clear_data", error.message ?: "Impossible d'effacer les données du navigateur.", null) }
+        )
     }
 
     // ------------------------------------------------------------------------------ délégués de session

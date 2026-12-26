@@ -563,9 +563,12 @@ public class StrasseWebkitPlugin: NSObject, FlutterPlugin, FlutterStreamHandler 
             if let u = a["url"] as? String, !u.isEmpty, let url = URL(string: u) { tab.webView.load(URLRequest(url: url)) }
             result(nil)
         case "closeTab":
-            tabs[id]?.webView.stopLoading()
-            tabs[id]?.webView.removeFromSuperview()
-            tabs.removeValue(forKey: id)
+            if let tab = tabs.removeValue(forKey: id) {
+                tab.webView.stopLoading()
+                tab.webView.navigationDelegate = nil
+                tab.webView.uiDelegate = nil
+                tab.webView.removeFromSuperview()
+            }
             result(nil)
         case "selectTab":
             result(nil)
@@ -597,7 +600,19 @@ public class StrasseWebkitPlugin: NSObject, FlutterPlugin, FlutterStreamHandler 
             guard let t = tabs[id] else { result(nil); return }
             t.thumbnail { data in result(data.map { FlutterStandardTypedData(bytes: $0) }) }
         case "clearData":
-            if a["secretOnly"] as? Bool ?? false { result(nil); return }
+            if a["secretOnly"] as? Bool ?? false {
+                let secretIds = tabs.values.filter { $0.secret }.map { $0.id }
+                for secretId in secretIds {
+                    if let tab = tabs.removeValue(forKey: secretId) {
+                        tab.webView.stopLoading()
+                        tab.webView.navigationDelegate = nil
+                        tab.webView.uiDelegate = nil
+                        tab.webView.removeFromSuperview()
+                    }
+                }
+                result(nil)
+                return
+            }
             var stores: [String: WKWebsiteDataStore] = ["default": WKWebsiteDataStore.default()]
             for (identifier, store) in StrasseWebkitPlugin.persistentStores {
                 stores[identifier] = store
