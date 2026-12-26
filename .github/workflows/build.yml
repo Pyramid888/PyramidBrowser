@@ -85,7 +85,7 @@ jobs:
 
       - name: Generate missing Flutter platform scaffolding
         run: |
-          flutter create --org com.pyramid --project-name pyramid_browser --platforms=android,ios,windows .
+          flutter create --org com.pyramid --project-name strasse_browser --platforms=android,ios,windows .
           python scripts/set_ios_bundle_identifier.py
 
       - name: Set up Python for application icons
@@ -213,7 +213,7 @@ jobs:
 
       - name: Generate missing Flutter platform scaffolding
         run: |
-          flutter create --org com.pyramid --project-name pyramid_browser --platforms=android,ios,windows .
+          flutter create --org com.pyramid --project-name strasse_browser --platforms=android,ios,windows .
           python scripts/set_ios_bundle_identifier.py
 
       - name: Set up Python for application icons
@@ -243,7 +243,7 @@ jobs:
         shell: pwsh
         run: |
           $releaseDir = "build/windows/x64/runner/Release"
-          if (!(Test-Path "$releaseDir/pyramid_browser.exe")) {
+          if (!(Test-Path "$releaseDir/StrasseBrowser.exe")) {
             throw "The Windows executable was not generated at $releaseDir."
           }
           $zipPath = "build/windows/StrasseBrowser-Windows-x64.zip"
@@ -257,8 +257,8 @@ jobs:
         shell: pwsh
         run: |
           $releaseDir = "build/windows/x64/runner/Release"
-          if (!(Test-Path "$releaseDir/pyramid_browser.exe")) {
-            throw "The Windows release bundle is missing pyramid_browser.exe."
+          if (!(Test-Path "$releaseDir/StrasseBrowser.exe")) {
+            throw "The Windows release bundle is missing StrasseBrowser.exe."
           }
           New-Item -ItemType Directory -Force "build/windows/installer" | Out-Null
           $candidates = @(
@@ -308,7 +308,7 @@ jobs:
 
       - name: Generate missing Flutter iOS scaffolding
         run: |
-          flutter create --org com.pyramid --project-name pyramid_browser --platforms=ios .
+          flutter create --org com.pyramid --project-name strasse_browser --platforms=ios .
           python scripts/set_ios_bundle_identifier.py
 
       - name: Set up Python for application icons

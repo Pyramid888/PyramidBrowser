@@ -1,7 +1,7 @@
 Pod::Spec.new do |s|
-  s.name             = 'pyramid_webkit'
+  s.name             = 'strasse_webkit'
   s.version          = '1.0.0'
-  s.summary          = 'Moteur WKWebView natif de PyramidBrowser'
+  s.summary          = 'Moteur WKWebView natif de StrasseBrowser'
   s.description      = 'WKWebView, WKContentRuleList, WKUserScript et pont Flutter.'
   s.homepage         = 'https://example.com/pyramid'
   s.license          = { :type => 'MIT' }

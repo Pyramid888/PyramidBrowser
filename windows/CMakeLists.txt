@@ -1,9 +1,9 @@
 # Project-level configuration.
 cmake_minimum_required(VERSION 3.14)
-project(pyramid_browser LANGUAGES CXX)
+project(strasse_browser LANGUAGES CXX)
 
 # Nom de l'exécutable.
-set(BINARY_NAME "pyramid_browser")
+set(BINARY_NAME "StrasseBrowser")
 
 cmake_policy(VERSION 3.14...3.25)
 

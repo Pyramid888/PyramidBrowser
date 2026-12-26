@@ -1,4 +1,4 @@
-name: pyramid_webkit
+name: strasse_webkit
 description: Moteur WKWebView natif (Swift) de StrasseBrowser.
 version: 1.0.0
 publish_to: none
@@ -15,4 +15,4 @@ flutter:
   plugin:
     platforms:
       ios:
-        pluginClass: PyramidWebkitPlugin
+        pluginClass: StrasseWebkitPlugin

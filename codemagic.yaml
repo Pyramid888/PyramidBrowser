@@ -6,7 +6,7 @@ definitions:
   prepare_script: &prepare_unix
     name: Préparer le projet Flutter
     script: |
-      flutter create --org com.pyramid --project-name pyramid_browser --platforms=android,ios,windows .
+      flutter create --org com.pyramid --project-name strasse_browser --platforms=android,ios,windows .
       python scripts/set_ios_bundle_identifier.py
       python scripts/configure_ios_keychain_entitlements.py
       rm -rf test
@@ -120,7 +120,7 @@ workflows:
     scripts:
       - name: Préparer le projet Flutter
         script: |
-          flutter create --org com.pyramid --project-name pyramid_browser --platforms=android,ios,windows .
+          flutter create --org com.pyramid --project-name strasse_browser --platforms=android,ios,windows .
           python scripts/set_ios_bundle_identifier.py
           if (-not (Get-Command nuget -ErrorAction SilentlyContinue)) {
             choco install nuget.commandline --yes --no-progress
@@ -139,7 +139,7 @@ workflows:
       - name: Créer l'installeur Windows
         script: |
           $releaseDir = "build/windows/x64/runner/Release"
-          if (!(Test-Path "$releaseDir/pyramid_browser.exe")) {
+          if (!(Test-Path "$releaseDir/StrasseBrowser.exe")) {
             throw "Le binaire Windows StrasseBrowser est absent."
           }
           New-Item -ItemType Directory -Force "build/windows/installer" | Out-Null
