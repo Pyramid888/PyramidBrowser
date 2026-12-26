@@ -111,7 +111,10 @@ function privateNetworkHost(rawHost) {
       host === "home.arpa" || host.endsWith(".home.arpa")) return true;
 
   const ipv4 = host.split(".");
-  if (ipv4.length === 4 && ipv4.every((part) => /^\d{1,3}$/.test(part) && Number(part) <= 255)) {
+  if (ipv4.length === 4 && ipv4.every((part) =>
+      /^\d{1,3}$/.test(part) &&
+      (part === "0" || !part.startsWith("0")) &&
+      Number(part) <= 255)) {
     return nonPublicIpv4(ipv4.map(Number));
   }
 

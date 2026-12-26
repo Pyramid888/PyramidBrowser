@@ -67,6 +67,21 @@ void main() {
     }
   });
 
+  test('blocks ambiguous and non-canonical numeric IPv4 host forms', () {
+    for (final host in [
+      '0177.0.0.1',
+      '01.2.3.4',
+      '127.1',
+      '2130706433',
+      '0x7f000001',
+      '256.0.0.1',
+      '1.2.3',
+    ]) {
+      expect(isPrivateNetworkHost(host), isTrue, reason: host);
+    }
+    expect(isPrivateNetworkHost('8.8.8.8'), isFalse);
+  });
+
   test('keeps public hostnames and public IP addresses available', () {
     for (final host in [
       'example.com',

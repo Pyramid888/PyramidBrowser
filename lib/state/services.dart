@@ -68,6 +68,9 @@ class AppServices {
   final ProfileManager profiles;
 
   _VaultServices? _vault;
+  int _vaultEpoch = 0;
+  Future<void>? _vaultOpening;
+  Future<void>? _vaultClosing;
 
   AppServices._({
     required this.profileId,
@@ -320,12 +323,30 @@ class AppServices {
     }
   }
 
-  Future<void> unlockVault() async {
-    if (vaultUnlocked) return;
+  Future<void> unlockVault() {
+    final closing = _vaultClosing;
+    if (closing != null) {
+      return closing.then((_) => unlockVault());
+    }
+    if (vaultUnlocked) return Future<void>.value();
+    final opening = _vaultOpening;
+    if (opening != null) return opening;
     if (!StrasseVault.isUnlocked) {
-      throw const StrasseVaultException('Déverrouillez StrasseVault avant d’ouvrir son espace de stockage.');
+      return Future<void>.error(
+        const StrasseVaultException('Déverrouillez StrasseVault avant d’ouvrir son espace de stockage.'),
+      );
     }
 
+    final generation = _vaultEpoch;
+    late final Future<void> operation;
+    operation = _openVault(generation).whenComplete(() {
+      if (identical(_vaultOpening, operation)) _vaultOpening = null;
+    });
+    _vaultOpening = operation;
+    return operation;
+  }
+
+  Future<void> _openVault(int generation) async {
     final rootKey = StrasseVault.requireMasterKey();
     AppDatabase? vaultDb;
     FieldCipher? vaultCipher;
@@ -339,6 +360,12 @@ class AppServices {
 
       await _migrateLegacyVaultData(vaultDb, vaultCipher);
       await secureDownloads.load();
+
+      if (_vaultEpoch != generation || !StrasseVault.isUnlocked) {
+        throw const StrasseVaultException(
+          'L’ouverture de StrasseVault a été annulée par un verrouillage.',
+        );
+      }
 
       _vault = _VaultServices(
         db: vaultDb,
@@ -619,7 +646,29 @@ class AppServices {
     }
   }
 
-  Future<void> lockVault() async {
+  Future<void> lockVault() {
+    final existing = _vaultClosing;
+    if (existing != null) return existing;
+
+    late final Future<void> closing;
+    closing = _performVaultLock().whenComplete(() {
+      if (identical(_vaultClosing, closing)) _vaultClosing = null;
+    });
+    _vaultClosing = closing;
+    return closing;
+  }
+
+  Future<void> _performVaultLock() async {
+    _vaultEpoch++;
+    final opening = _vaultOpening;
+    if (opening != null) {
+      // Keep the root key available until an in-flight open has either published
+      // its services or disposed every partially initialized resource.
+      try {
+        await opening;
+      } catch (_) {}
+    }
+
     final vault = _vault;
     if (vault == null) {
       await StrasseVault.lock();

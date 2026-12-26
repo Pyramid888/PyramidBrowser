@@ -132,3 +132,9 @@ Le droit européen n'impose pas de manière générale à un navigateur tiers d'
 - Tester arrêt normal, fermeture forcée, coupure pendant restauration et changement de profil.
 - Capturer le trafic de chaque appareil ; ne pas déduire zéro télémétrie d'une liste de domaines bloqués.
 - Faire une revue indépendante des ponts natifs, des délégates d'extensions, des permissions, des frontières IPC et des processus de rendu.
+
+## 9. Verrouillage concurrent des ressources
+
+Le déverrouillage biométrique vérifie maintenant que son opération n'a pas été invalidée par un verrouillage arrivé pendant l'authentification ou la lecture du coffre système. De même, l'ouverture asynchrone des services Vault est suivie par une génération d'opération : un verrouillage invalide l'ouverture, attend sa fermeture/nettoyage avant de supprimer la clé racine, puis laisse la base SQLCipher protégée si la fermeture ou le scellement échoue. Ces contrôles évitent qu'une ouverture démarrée en arrière-plan ne republie tardivement des services après une demande de verrouillage.
+
+Cette coordination ne constitue pas un effacement mémoire garanti : les copies détenues par les runtimes natifs, SQLCipher, Flutter ou le moteur restent soumises aux limites exposées plus haut.

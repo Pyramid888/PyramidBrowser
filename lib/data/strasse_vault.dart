@@ -406,20 +406,28 @@ class StrasseVault {
 
   static Future<void> _unlockWithBiometrics() async {
     await lock();
-    if (!await biometricUnlockEnabled()) {
-      throw const StrasseVaultException('Le déverrouillage biométrique n’est pas activé.');
+    final generation = _lockEpoch;
+    Uint8List? key;
+    try {
+      if (!await biometricUnlockEnabled()) {
+        throw const StrasseVaultException('Le déverrouillage biométrique n’est pas activé.');
+      }
+      if (Platform.isWindows) {
+        await _authenticateForUnlock();
+      }
+      key = await KeyVault.readVaultQuickUnlockKey(
+        biometric: !Platform.isWindows,
+      );
+      if (key == null) {
+        throw const StrasseVaultException('Aucune clé biométrique StrasseVault n’est enregistrée sur cet appareil.');
+      }
+      if (_lockEpoch != generation) {
+        throw const StrasseVaultException('Le déverrouillage biométrique a été interrompu par un verrouillage.');
+      }
+      _masterKey = Uint8List.fromList(key);
+    } finally {
+      key?.fillRange(0, key.length, 0);
     }
-    if (Platform.isWindows) {
-      await _authenticateForUnlock();
-    }
-    final key = await KeyVault.readVaultQuickUnlockKey(
-      biometric: !Platform.isWindows,
-    );
-    if (key == null) {
-      throw const StrasseVaultException('Aucune clé biométrique StrasseVault n’est enregistrée sur cet appareil.');
-    }
-    _masterKey = Uint8List.fromList(key);
-    key.fillRange(0, key.length, 0);
   }
 
   static Uint8List requireMasterKey() {

@@ -616,7 +616,10 @@ class StrasseEngine(private val activity: MainActivity, messenger: BinaryMesseng
             if (parts.size != 4) return true
             val values = IntArray(4)
             for (index in parts.indices) {
-                val value = parts[index].toIntOrNull() ?: return true
+                val part = parts[index]
+                if (part.isEmpty() || (part.length > 1 && part.startsWith("0")) ||
+                    !part.all { it in '0'..'9' }) return true
+                val value = part.toIntOrNull() ?: return true
                 if (value !in 0..255) return true
                 values[index] = value
             }
