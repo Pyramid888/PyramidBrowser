@@ -632,6 +632,10 @@ public class StrasseWebkitPlugin: NSObject, FlutterPlugin, FlutterStreamHandler 
         case "pinShortcut": result(false)
         case "ext.list": result(extList())
         case "ext.installFile":
+            guard !tabs.values.contains(where: { $0.secret }) else {
+                result(FlutterError(code: "vault_extensions", message: "La gestion des extensions est indisponible pendant l’utilisation de StrasseVault.", details: nil))
+                return
+            }
             do {
                 try installExtension(path: a["path"] as? String ?? "")
                 rebuildAll()
@@ -641,13 +645,25 @@ public class StrasseWebkitPlugin: NSObject, FlutterPlugin, FlutterStreamHandler 
                 result(FlutterError(code: "ext", message: "\(error.localizedDescription)", details: nil))
             }
         case "ext.installUrl":
+            guard !tabs.values.contains(where: { $0.secret }) else {
+                result(FlutterError(code: "vault_extensions", message: "La gestion des extensions est indisponible pendant l’utilisation de StrasseVault.", details: nil))
+                return
+            }
             result(FlutterError(code: "ext", message: "Téléchargez le fichier puis importez-le.", details: nil))
         case "ext.setEnabled":
+            guard !tabs.values.contains(where: { $0.secret }) else {
+                result(FlutterError(code: "vault_extensions", message: "La gestion des extensions est indisponible pendant l’utilisation de StrasseVault.", details: nil))
+                return
+            }
             setExtensionEnabled(id: id, enabled: a["enabled"] as? Bool ?? true)
             rebuildAll()
             emit(["type": "extensions"])
             result(nil)
         case "ext.uninstall":
+            guard !tabs.values.contains(where: { $0.secret }) else {
+                result(FlutterError(code: "vault_extensions", message: "La gestion des extensions est indisponible pendant l’utilisation de StrasseVault.", details: nil))
+                return
+            }
             uninstallExtension(id: id)
             rebuildAll()
             emit(["type": "extensions"])
@@ -807,17 +823,19 @@ public class StrasseWebkitPlugin: NSObject, FlutterPlugin, FlutterStreamHandler 
             }
             if let l = shieldList { uc.add(l) }
         }
-        for meta in readExtensions() where (meta["enabled"] as? Bool ?? true) {
-            let kind = meta["kind"] as? String ?? ""
-            let dir = extDir.appendingPathComponent(meta["id"] as? String ?? "")
-            if kind == "userScript", let src = try? String(contentsOf: dir.appendingPathComponent("script.js"), encoding: .utf8) {
-                let matches = (meta["matches"] as? [String]) ?? [".*"]
-                let wrapped = "(function(){var __m=\(jsArray(matches));if(!__m.some(function(r){return new RegExp(r).test(location.href)}))return;\n\(src)\n})();"
-                let atStart = (meta["runAt"] as? String) == "start"
-                uc.addUserScript(WKUserScript(source: wrapped, injectionTime: atStart ? .atDocumentStart : .atDocumentEnd, forMainFrameOnly: false))
+        if !tab.secret {
+            for meta in readExtensions() where (meta["enabled"] as? Bool ?? true) {
+                let kind = meta["kind"] as? String ?? ""
+                let dir = extDir.appendingPathComponent(meta["id"] as? String ?? "")
+                if kind == "userScript", let src = try? String(contentsOf: dir.appendingPathComponent("script.js"), encoding: .utf8) {
+                    let matches = (meta["matches"] as? [String]) ?? [".*"]
+                    let wrapped = "(function(){var __m=\(jsArray(matches));if(!__m.some(function(r){return new RegExp(r).test(location.href)}))return;\n\(src)\n})();"
+                    let atStart = (meta["runAt"] as? String) == "start"
+                    uc.addUserScript(WKUserScript(source: wrapped, injectionTime: atStart ? .atDocumentStart : .atDocumentEnd, forMainFrameOnly: false))
+                }
             }
+            for (id, list) in extRuleLists where isEnabled(id) { uc.add(list) }
         }
-        for (id, list) in extRuleLists where isEnabled(id) { uc.add(list) }
     }
 
     func jsArray(_ a: [String]) -> String {

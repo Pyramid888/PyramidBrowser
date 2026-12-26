@@ -7,6 +7,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 import '../data/strasse_vault.dart';
+import '../data/cipher.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -43,6 +44,7 @@ class MobileNativeEngine implements BrowserEngineController {
   final StreamController<EngineEvent> _ctrl = StreamController<EngineEvent>.broadcast();
   StreamSubscription<dynamic>? _sub;
   late final _MobileExtensions _ext = _MobileExtensions(this);
+  final Set<String> _legacyIosExtensionPaths = <String>{};
 
   @override
   String get name => Platform.isAndroid ? 'GeckoView' : 'WebKit';
@@ -67,22 +69,79 @@ class MobileNativeEngine implements BrowserEngineController {
   }
 
   Future<void> _restoreIosExtensionFiles() async {
-    for (final path in await _iosExtensionStoragePaths()) {
-      await StrasseVault.restoreFile(
-        sealedFile: File('$path.pvlt'),
-        clearFile: File(path),
-        purpose: 'ios-extension-file-$path',
-      );
+    final browserKey = await KeyVault.readOrCreateBrowserMasterKey();
+    try {
+      for (final path in await _iosExtensionStoragePaths()) {
+        try {
+          await StrasseVault.restoreFile(
+            sealedFile: File('$path.pvlt'),
+            clearFile: File(path),
+            purpose: 'ios-extension-file-$path',
+            rootKeyOverride: browserKey,
+          );
+        } catch (_) {
+          _legacyIosExtensionPaths.add(path);
+        }
+      }
+    } finally {
+      browserKey.fillRange(0, browserKey.length, 0);
+    }
+  }
+
+  Future<void> _migrateLegacyIosExtensionFiles() async {
+    if (!Platform.isIOS || !StrasseVault.isUnlocked || _legacyIosExtensionPaths.isEmpty) return;
+    final vaultKey = StrasseVault.requireMasterKey();
+    final browserKey = await KeyVault.readOrCreateBrowserMasterKey();
+    try {
+      for (final path in _legacyIosExtensionPaths.toList()) {
+        final sealedFile = File('$path.pvlt');
+        final clearFile = File(path);
+        try {
+          await StrasseVault.restoreFile(
+            sealedFile: sealedFile,
+            clearFile: clearFile,
+            purpose: 'ios-extension-file-$path',
+            rootKeyOverride: vaultKey,
+          );
+          await StrasseVault.sealFile(
+            clearFile: clearFile,
+            sealedFile: sealedFile,
+            purpose: 'ios-extension-file-$path',
+            rootKeyOverride: browserKey,
+          );
+          _legacyIosExtensionPaths.remove(path);
+        } catch (_) {
+          if (await clearFile.exists()) {
+            try {
+              await StrasseVault.sealFile(
+                clearFile: clearFile,
+                sealedFile: sealedFile,
+                purpose: 'ios-extension-file-$path',
+                rootKeyOverride: vaultKey,
+              );
+            } catch (_) {}
+          }
+        }
+      }
+    } finally {
+      vaultKey.fillRange(0, vaultKey.length, 0);
+      browserKey.fillRange(0, browserKey.length, 0);
     }
   }
 
   Future<void> _sealIosExtensionFiles() async {
-    for (final path in await _iosExtensionStoragePaths()) {
-      await StrasseVault.sealFile(
-        clearFile: File(path),
-        sealedFile: File('$path.pvlt'),
-        purpose: 'ios-extension-file-$path',
-      );
+    final browserKey = await KeyVault.readOrCreateBrowserMasterKey();
+    try {
+      for (final path in await _iosExtensionStoragePaths()) {
+        await StrasseVault.sealFile(
+          clearFile: File(path),
+          sealedFile: File('$path.pvlt'),
+          purpose: 'ios-extension-file-$path',
+          rootKeyOverride: browserKey,
+        );
+      }
+    } finally {
+      browserKey.fillRange(0, browserKey.length, 0);
     }
   }
 
@@ -128,7 +187,10 @@ class MobileNativeEngine implements BrowserEngineController {
   }
 
   @override
-  Future<void> applyConfig(EngineConfig config) => _channel.invokeMethod('applyConfig', _configToMap(config));
+  Future<void> applyConfig(EngineConfig config) async {
+    await _migrateLegacyIosExtensionFiles();
+    await _channel.invokeMethod('applyConfig', _configToMap(config));
+  }
 
   @override
   Future<void> createTab(String id, {String? url, bool secret = false, bool desktopMode = false, String? containerId}) =>
