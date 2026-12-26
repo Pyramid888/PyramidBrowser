@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:pyramid_browser/engine/network_guard.dart';
+import 'package:strasse_browser/engine/network_guard.dart';
 
 void main() {
   test('blocks loopback, private IPv4 and link-local IPv4 destinations', () {

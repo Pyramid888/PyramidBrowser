@@ -2,7 +2,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:pyramid_browser/data/cipher.dart';
+import 'package:strasse_browser/data/cipher.dart';
 
 void main() {
   test('FieldCipher round-trips UTF-8 data with authenticated encryption', () {

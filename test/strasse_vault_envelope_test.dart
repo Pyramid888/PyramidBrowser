@@ -2,7 +2,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:pyramid_browser/data/vault_envelope.dart';
+import 'package:strasse_browser/data/vault_envelope.dart';
 
 void main() {
   final codec = VaultEnvelopeCodec(memoryKiB: 4096, iterations: 1, parallelism: 1);

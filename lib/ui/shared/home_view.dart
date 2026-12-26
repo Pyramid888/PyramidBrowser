@@ -12,10 +12,10 @@ import 'common.dart';
 import 'actions.dart';
 import '../../services/i18n.dart';
 
-class PyramidLogo extends StatelessWidget {
+class StrasseLogo extends StatelessWidget {
   final double size;
 
-  const PyramidLogo({super.key, this.size = 64});
+  const StrasseLogo({super.key, this.size = 64});
 
   @override
   Widget build(BuildContext context) => ClipRRect(
@@ -486,7 +486,7 @@ class _DesktopHomeState extends ConsumerState<_DesktopHome> {
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 860),
             child: Column(children: [
-              const PyramidLogo(size: 72),
+              const StrasseLogo(size: 72),
               const SizedBox(height: 18),
               Material(
                 elevation: 3,

@@ -2,8 +2,8 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:pyramid_browser/data/cipher.dart';
-import 'package:pyramid_browser/data/strasse_vault_preferences.dart';
+import 'package:strasse_browser/data/cipher.dart';
+import 'package:strasse_browser/data/strasse_vault_preferences.dart';
 
 void main() {
   setUp(() {

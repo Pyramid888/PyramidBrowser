@@ -820,7 +820,7 @@ class _DropPanelState extends ConsumerState<DropPanel> {
         Expanded(child: Text('Envoyer à un appareil', style: Theme.of(context).textTheme.titleSmall)),
         IconButton(icon: const Icon(Icons.refresh_rounded), onPressed: _refresh),
       ]),
-      if (_devices.isEmpty) Text('Aucun autre appareil trouvé. Synchronisez-y PyramidBrowser avec la même phrase secrète.') else ...[
+      if (_devices.isEmpty) Text('Aucun autre appareil trouvé. Synchronisez-y StrasseBrowser avec la même phrase secrète.') else ...[
         DropdownButton<String>(value: _target, isExpanded: true, items: [for (final d in _devices) DropdownMenuItem(value: d, child: Text(d))], onChanged: (v) => setState(() => _target = v)),
         const SizedBox(height: 8),
         Wrap(spacing: 8, children: [

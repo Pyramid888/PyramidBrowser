@@ -3,7 +3,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:pyramid_browser/engine/windows/webview2_profile_vault.dart';
+import 'package:strasse_browser/engine/windows/webview2_profile_vault.dart';
 
 void main() {
   test('recovers sealed data after an interrupted profile write', () async {

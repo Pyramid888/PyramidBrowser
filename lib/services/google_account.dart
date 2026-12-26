@@ -145,9 +145,9 @@ class GoogleAccountService {
       }
 
       response.write(
-        '<!doctype html><html><head><meta charset="utf-8"><title>PyramidBrowser</title></head>'
+        '<!doctype html><html><head><meta charset="utf-8"><title>StrasseBrowser</title></head>'
         '<body style="font:16px sans-serif;padding:32px;text-align:center">'
-        '<h2>Connexion terminée</h2><p>Vous pouvez fermer cette fenêtre et revenir à PyramidBrowser.</p></body></html>',
+        '<h2>Connexion terminée</h2><p>Vous pouvez fermer cette fenêtre et revenir à StrasseBrowser.</p></body></html>',
       );
       await response.close();
       if (!callback.isCompleted) callback.complete(query);
