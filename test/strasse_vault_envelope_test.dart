@@ -256,6 +256,8 @@ void main() {
     expect(await file.exists(), isTrue);
     expect(await store.backupFile.exists(), isTrue);
     expect(await store.backupFile.readAsString(), previousBytes);
+    expect(await store.verifiedFile.exists(), isTrue);
+    expect(await store.verifiedFile.readAsString(), await file.readAsString());
     expect(jsonDecode(await file.readAsString())['version'], 2);
 
     final current = await codec.unwrapMasterKey(
@@ -268,6 +270,7 @@ void main() {
 
     await store.acknowledgeSuccessfulUnlock();
     expect(await store.backupFile.exists(), isFalse);
+    expect(await store.verifiedFile.exists(), isFalse);
 
     key.fillRange(0, key.length, 0);
     device.fillRange(0, device.length, 0);
@@ -316,6 +319,7 @@ void main() {
 
     expect(await file.readAsString(), originalBytes);
     expect(await store.backupFile.exists(), isFalse);
+    expect(await store.verifiedFile.exists(), isFalse);
     expect(await store.temporaryFile.exists(), isFalse);
 
     key.fillRange(0, key.length, 0);
@@ -351,6 +355,68 @@ void main() {
     expect(await file.readAsString(), previousBytes);
     expect(await store.backupFile.exists(), isFalse);
 
+    key.fillRange(0, key.length, 0);
+    device.fillRange(0, device.length, 0);
+  });
+
+  test('repairs a readable but unauthenticated primary from its verified copy', () async {
+    final root = await Directory.systemTemp.createTemp('strasse-vault-envelope-auth-recovery-');
+    addTearDown(() async {
+      if (await root.exists()) await root.delete(recursive: true);
+    });
+
+    final file = File('${root.path}/strasse-vault.pvlt');
+    final key = Uint8List.fromList(List<int>.generate(32, (i) => i * 7 + 11));
+    final device = Uint8List.fromList(List<int>.generate(32, (i) => 200 - i));
+    const oldPhrase = 'previous vault passphrase';
+    const newPhrase = 'new vault passphrase after rotation';
+
+    final previous = await codec.wrapMasterKey(key, oldPhrase, deviceSecret: device);
+    await file.writeAsString(jsonEncode(previous));
+
+    final next = await codec.wrapMasterKey(key, newPhrase, deviceSecret: device);
+    final store = VaultEnvelopeFileStore(
+      file: file,
+      codec: codec,
+      protectPath: (_) async {},
+    );
+    await store.writeAndVerify(
+      next,
+      passphrase: newPhrase,
+      deviceSecret: device,
+      masterKey: key,
+    );
+
+    final primary = Map<String, dynamic>.from(jsonDecode(await file.readAsString()) as Map);
+    final damagedCiphertext = base64Decode(primary['ciphertext'] as String);
+    damagedCiphertext[0] ^= 0x80;
+    primary['ciphertext'] = base64Encode(damagedCiphertext);
+    await file.writeAsString(jsonEncode(primary));
+
+    expect(jsonDecode(await store.verifiedFile.readAsString())['version'], 2);
+    await store.recover();
+    expect(await file.readAsString(), await store.verifiedFile.readAsString());
+
+    final recovered = await codec.unwrapMasterKey(
+      Map<String, dynamic>.from(jsonDecode(await file.readAsString()) as Map),
+      newPhrase,
+      deviceSecret: device,
+    );
+    expect(recovered.masterKey, key);
+    recovered.masterKey.fillRange(0, recovered.masterKey.length, 0);
+
+    await expectLater(
+      codec.unwrapMasterKey(
+        Map<String, dynamic>.from(jsonDecode(await file.readAsString()) as Map),
+        oldPhrase,
+        deviceSecret: device,
+      ),
+      throwsA(anything),
+    );
+
+    await store.acknowledgeSuccessfulUnlock();
+    expect(await store.backupFile.exists(), isFalse);
+    expect(await store.verifiedFile.exists(), isFalse);
     key.fillRange(0, key.length, 0);
     device.fillRange(0, device.length, 0);
   });

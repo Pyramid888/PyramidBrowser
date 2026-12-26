@@ -21,7 +21,10 @@ class VaultEnvelopeFileStore {
   });
 
   File get backupFile => File('${file.path}.bak');
+  File get verifiedFile => File('${file.path}.verified');
   File get temporaryFile => File('${file.path}.tmp');
+  File get verifiedTemporaryFile => File('${verifiedFile.path}.tmp');
+  File get restoreTemporaryFile => File('${file.path}.restore.tmp');
 
   Future<bool> _isReadableDocument(File candidate) async {
     if (!await candidate.exists()) return false;
@@ -63,7 +66,29 @@ class VaultEnvelopeFileStore {
   }
 
   Future<void> recover() async {
-    if (await backupFile.exists()) {
+    if (await verifiedTemporaryFile.exists()) {
+      await verifiedTemporaryFile.delete();
+    }
+
+    if (await verifiedFile.exists()) {
+      if (!await _isReadableDocument(verifiedFile)) {
+        await verifiedFile.delete();
+      } else {
+        final verifiedBytes = await verifiedFile.readAsBytes();
+        final primaryBytes = await file.exists() ? await file.readAsBytes() : null;
+        if (primaryBytes == null || !_constantTimeEquals(primaryBytes, verifiedBytes)) {
+          if (await restoreTemporaryFile.exists()) {
+            await restoreTemporaryFile.delete();
+          }
+          await restoreTemporaryFile.create(recursive: true);
+          await restoreTemporaryFile.writeAsBytes(verifiedBytes, flush: true);
+          await protectPath(restoreTemporaryFile.path);
+          if (await file.exists()) await file.delete();
+          await restoreTemporaryFile.rename(file.path);
+          await protectPath(file.path);
+        }
+      }
+    } else if (await backupFile.exists()) {
       final mainIsReadable = await _isReadableDocument(file);
       if (!mainIsReadable) {
         final backupIsReadable = await _isReadableDocument(backupFile);
@@ -81,6 +106,9 @@ class VaultEnvelopeFileStore {
     }
 
     if (await temporaryFile.exists()) await temporaryFile.delete();
+    if (await restoreTemporaryFile.exists()) {
+      await restoreTemporaryFile.delete();
+    }
   }
 
   Future<void> writeAndVerify(
@@ -90,6 +118,8 @@ class VaultEnvelopeFileStore {
     required List<int> masterKey,
   }) async {
     try {
+      if (await verifiedTemporaryFile.exists()) await verifiedTemporaryFile.delete();
+      if (await verifiedFile.exists()) await verifiedFile.delete();
       if (await temporaryFile.exists()) await temporaryFile.delete();
       await temporaryFile.create(recursive: true);
       await protectPath(temporaryFile.path);
@@ -123,18 +153,38 @@ class VaultEnvelopeFileStore {
       try {
         await temporaryFile.rename(file.path);
         await protectPath(file.path);
+
+        await file.copy(verifiedTemporaryFile.path);
+        await protectPath(verifiedTemporaryFile.path);
+        final primaryBytes = await file.readAsBytes();
+        final verifiedBytes = await verifiedTemporaryFile.readAsBytes();
+        if (!_constantTimeEquals(primaryBytes, verifiedBytes)) {
+          throw const FormatException(
+            'La copie de récupération StrasseVault ne correspond pas au document principal.',
+          );
+        }
+        await verifiedTemporaryFile.rename(verifiedFile.path);
+        await protectPath(verifiedFile.path);
       } catch (_) {
         if (await file.exists()) await file.delete();
+        if (await verifiedFile.exists()) await verifiedFile.delete();
+        if (await verifiedTemporaryFile.exists()) await verifiedTemporaryFile.delete();
         if (await backupFile.exists()) await backupFile.rename(file.path);
         rethrow;
       }
 
-      // Deliberately keep .bak. A later successful unlock is the commit
-      // acknowledgement that permits removing the previous envelope.
+      // .bak supports rollback of an interrupted replacement. .verified is an
+      // exact copy of the new, authenticated document and repairs later damage
+      // without accepting the previous passphrase. Both remain until unlock.
     } catch (_) {
       if (await temporaryFile.exists()) {
         try {
           await temporaryFile.delete();
+        } catch (_) {}
+      }
+      if (await verifiedTemporaryFile.exists()) {
+        try {
+          await verifiedTemporaryFile.delete();
         } catch (_) {}
       }
       rethrow;
@@ -142,10 +192,12 @@ class VaultEnvelopeFileStore {
   }
 
   Future<void> acknowledgeSuccessfulUnlock() async {
-    try {
-      if (await backupFile.exists()) await backupFile.delete();
-    } catch (_) {
-      // Backup cleanup is best-effort and must not invalidate an authenticated unlock.
+    for (final candidate in [backupFile, verifiedFile, verifiedTemporaryFile]) {
+      try {
+        if (await candidate.exists()) await candidate.delete();
+      } catch (_) {
+        // Recovery-file cleanup must not invalidate an authenticated unlock.
+      }
     }
   }
 
