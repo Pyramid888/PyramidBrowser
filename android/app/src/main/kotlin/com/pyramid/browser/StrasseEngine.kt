@@ -1,4 +1,4 @@
-package com.pyramid.pyramid_browser
+package com.pyramid.browser
 
 import android.app.AlertDialog
 import android.content.ActivityNotFoundException
@@ -90,8 +90,8 @@ class StrasseEngine(private val activity: MainActivity, messenger: BinaryMesseng
     private var notifId = 100
 
     init {
-        MethodChannel(messenger, "pyramid/engine").setMethodCallHandler(this)
-        EventChannel(messenger, "pyramid/engine/events").setStreamHandler(this)
+        MethodChannel(messenger, "strasse/engine").setMethodCallHandler(this)
+        EventChannel(messenger, "strasse/engine/events").setStreamHandler(this)
     }
 
     override fun onListen(arguments: Any?, events: EventChannel.EventSink?) { sink = events }

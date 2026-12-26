@@ -41,7 +41,7 @@ final class WebTab: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMessag
     let id: String
     let secret: Bool
     let webView: WKWebView
-    weak var plugin: PyramidWebkitPlugin?
+    weak var plugin: StrasseWebkitPlugin?
     var desktop: Bool
     var zoom: Double = 1.0
     var reportedHosts = Set<String>()
@@ -51,7 +51,7 @@ final class WebTab: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMessag
 
     static let desktopUA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Safari/605.1.15"
 
-    init(id: String, secret: Bool, desktop: Bool, container: String = "", plugin: PyramidWebkitPlugin) {
+    init(id: String, secret: Bool, desktop: Bool, container: String = "", plugin: StrasseWebkitPlugin) {
         self.id = id
         self.secret = secret
         self.desktop = desktop
@@ -61,7 +61,7 @@ final class WebTab: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMessag
             conf.websiteDataStore = WKWebsiteDataStore.nonPersistent()
         } else {
             let storageId = container.isEmpty ? "standard" : "container-\(container)"
-            conf.websiteDataStore = PyramidWebkitPlugin.ephemeralStore(for: storageId)
+            conf.websiteDataStore = StrasseWebkitPlugin.ephemeralStore(for: storageId)
         }
         conf.allowsInlineMediaPlayback = true
         conf.mediaTypesRequiringUserActionForPlayback = []
@@ -324,8 +324,8 @@ final class WebTab: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMessag
         let host = origin.host
         let wantsCam = type == .camera || type == .cameraAndMicrophone
         let wantsMic = type == .microphone || type == .cameraAndMicrophone
-        let cam = wantsCam ? PyramidWebkitPlugin.shared?.perm(host, "camera") : "allow"
-        let mic = wantsMic ? PyramidWebkitPlugin.shared?.perm(host, "microphone") : "allow"
+        let cam = wantsCam ? StrasseWebkitPlugin.shared?.perm(host, "camera") : "allow"
+        let mic = wantsMic ? StrasseWebkitPlugin.shared?.perm(host, "microphone") : "allow"
         if cam == "deny" || mic == "deny" { decisionHandler(.deny); return }
         if cam == "allow" && mic == "allow" { decisionHandler(.grant); return }
         decisionHandler(.prompt)
@@ -392,8 +392,8 @@ final class WebTab: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMessag
 }
 
 // ================================================================================== plugin
-public class PyramidWebkitPlugin: NSObject, FlutterPlugin, FlutterStreamHandler {
-    static var shared: PyramidWebkitPlugin?
+public class StrasseWebkitPlugin: NSObject, FlutterPlugin, FlutterStreamHandler {
+    static var shared: StrasseWebkitPlugin?
     private static var ephemeralStores: [String: WKWebsiteDataStore] = [:]
 
     static func ephemeralStore(for identifier: String) -> WKWebsiteDataStore {
@@ -422,12 +422,12 @@ public class PyramidWebkitPlugin: NSObject, FlutterPlugin, FlutterStreamHandler 
     }
 
     public static func register(with registrar: FlutterPluginRegistrar) {
-        let instance = PyramidWebkitPlugin()
+        let instance = StrasseWebkitPlugin()
         shared = instance
-        let channel = FlutterMethodChannel(name: "pyramid/engine", binaryMessenger: registrar.messenger())
+        let channel = FlutterMethodChannel(name: "strasse/engine", binaryMessenger: registrar.messenger())
         registrar.addMethodCallDelegate(instance, channel: channel)
-        FlutterEventChannel(name: "pyramid/engine/events", binaryMessenger: registrar.messenger()).setStreamHandler(instance)
-        registrar.register(WebViewFactory(), withId: "pyramid/engine_view")
+        FlutterEventChannel(name: "strasse/engine/events", binaryMessenger: registrar.messenger()).setStreamHandler(instance)
+        registrar.register(WebViewFactory(), withId: "strasse/engine_view")
     }
 
     override init() {
@@ -540,7 +540,7 @@ public class PyramidWebkitPlugin: NSObject, FlutterPlugin, FlutterStreamHandler 
             }
             tabs.removeAll()
             sitePerms.removeAll()
-            PyramidWebkitPlugin.ephemeralStores.removeAll()
+            StrasseWebkitPlugin.ephemeralStores.removeAll()
             URLCache.shared.removeAllCachedResponses()
             HTTPCookieStorage.shared.removeCookies(since: Date(timeIntervalSince1970: 0))
             result(nil)
@@ -950,7 +950,7 @@ public class PyramidWebkitPlugin: NSObject, FlutterPlugin, FlutterStreamHandler 
 final class WebViewFactory: NSObject, FlutterPlatformViewFactory {
     func create(withFrame frame: CGRect, viewIdentifier viewId: Int64, arguments args: Any?) -> FlutterPlatformView {
         let id = (args as? [String: Any])?["tabId"] as? String ?? ""
-        return WebPlatformView(tab: PyramidWebkitPlugin.shared?.tabs[id])
+        return WebPlatformView(tab: StrasseWebkitPlugin.shared?.tabs[id])
     }
 
     func createArgsCodec() -> FlutterMessageCodec & NSObjectProtocol {

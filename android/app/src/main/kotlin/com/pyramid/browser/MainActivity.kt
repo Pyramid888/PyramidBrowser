@@ -1,4 +1,4 @@
-package com.pyramid.pyramid_browser
+package com.pyramid.browser
 
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -19,8 +19,8 @@ class MainActivity : FlutterFragmentActivity() {
         val e = StrasseEngine(this, flutterEngine.dartExecutor.binaryMessenger)
         engine = e
         val registry = flutterEngine.platformViewsController.registry
-        registry.registerViewFactory("pyramid/engine_view", TabViewFactory(e))
-        registry.registerViewFactory("pyramid/popup_view", PopupViewFactory(e))
+        registry.registerViewFactory("strasse/engine_view", TabViewFactory(e))
+        registry.registerViewFactory("strasse/popup_view", PopupViewFactory(e))
     }
 
     fun requestPermissions(perms: Array<String>, cb: (Boolean) -> Unit) {

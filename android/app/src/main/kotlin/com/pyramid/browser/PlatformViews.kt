@@ -1,4 +1,4 @@
-package com.pyramid.pyramid_browser
+package com.pyramid.browser
 
 import android.content.Context
 import android.view.View

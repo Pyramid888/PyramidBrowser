@@ -13,7 +13,7 @@ if (keystorePropertiesFile.exists()) {
 }
 
 android {
-    namespace = "com.pyramid.pyramid_browser"
+    namespace = "com.pyramid.browser"
     compileSdk = 37
     compileSdkMinor = 1
     ndkVersion = flutter.ndkVersion

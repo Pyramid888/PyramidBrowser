@@ -32,7 +32,7 @@ class StrasseVault {
   static const int _keyLength = 32;
 
   static final Random _random = Random.secure();
-  static const MethodChannel _platformChannel = MethodChannel('pyramid/engine');
+  static const MethodChannel _platformChannel = MethodChannel('strasse/engine');
   static Uint8List? _masterKey;
   static File? _vaultFile;
   static int _lockEpoch = 0;

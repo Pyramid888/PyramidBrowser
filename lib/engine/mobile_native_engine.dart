@@ -14,8 +14,8 @@ import 'package:flutter/services.dart';
 import '../data/models.dart';
 import 'browser_engine_controller.dart';
 
-const _channel = MethodChannel('pyramid/engine');
-const _events = EventChannel('pyramid/engine/events');
+const _channel = MethodChannel('strasse/engine');
+const _events = EventChannel('strasse/engine/events');
 
 Map<String, dynamic> _configToMap(EngineConfig c) => {
       'httpsOnly': c.httpsOnly,
@@ -222,7 +222,7 @@ class MobileNativeEngine implements BrowserEngineController {
       (await _channel.invokeMethod<bool>('pinShortcut', {'title': title, 'url': url})) ?? false;
 
   @override
-  Widget buildView(String tabId) => NativeTabView(viewType: 'pyramid/engine_view', params: {'tabId': tabId}, keyId: tabId);
+  Widget buildView(String tabId) => NativeTabView(viewType: 'strasse/engine_view', params: {'tabId': tabId}, keyId: tabId);
 
   @override
   Future<void> setViewVisible(bool visible) async {}
@@ -394,6 +394,6 @@ class _MobileExtensions implements ExtensionApi {
     if (!Platform.isAndroid) return null;
     final ok = await _channel.invokeMethod<bool>('ext.openPopup', {'id': id}) ?? false;
     if (!ok) return null;
-    return PopupHandle(widget: NativeTabView(viewType: 'pyramid/popup_view', params: {'extId': id}, keyId: 'popup-$id'));
+    return PopupHandle(widget: NativeTabView(viewType: 'strasse/popup_view', params: {'extId': id}, keyId: 'popup-$id'));
   }
 }
