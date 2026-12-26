@@ -261,7 +261,7 @@ class StrasseEngine(private val activity: MainActivity, messenger: BinaryMesseng
                     dataCollectionPermissions
                 ).then(
                     GeckoResult.OnValueListener<Boolean, WebExtension.PermissionPromptResponse> { allowed ->
-                        GeckoResult.fromValue(
+                        GeckoResult.fromValue<WebExtension.PermissionPromptResponse>(
                             WebExtension.PermissionPromptResponse(allowed, allowed, allowed)
                         )
                     }
