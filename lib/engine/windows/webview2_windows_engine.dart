@@ -827,36 +827,93 @@ class _WindowsExtensionApi implements ExtensionApi {
     );
   }
 
+  Future<Directory> _extensionRoot() async {
+    final support = await getApplicationSupportDirectory();
+    final root = Directory(p.join(support.path, 'strasse-browser-extensions'));
+    await root.create(recursive: true);
+    return root;
+  }
+
+  Future<File> _registryFile() async {
+    final root = await _extensionRoot();
+    return File(p.join(root.path, 'installed-extensions.json'));
+  }
+
+  Future<Map<String, dynamic>> _readRegistry() async {
+    final file = await _registryFile();
+    if (!await file.exists()) return <String, dynamic>{};
+    try {
+      final dynamic decoded = jsonDecode(await file.readAsString());
+      if (decoded is Map<String, dynamic>) return decoded;
+    } catch (_) {}
+    return <String, dynamic>{};
+  }
+
+  Future<void> _writeRegistry(Map<String, dynamic> registry) async {
+    final file = await _registryFile();
+    final temporary = File(file.path + '.tmp');
+    if (await temporary.exists()) await temporary.delete();
+    await temporary.writeAsString(jsonEncode(registry), flush: true);
+    if (await file.exists()) await file.delete();
+    await temporary.rename(file.path);
+  }
+
   @override
   Future<List<ExtensionInfo>> list() async {
     final raw = await _invoke('list') as List<dynamic>? ?? const [];
+    final registry = await _readRegistry();
     return raw.map((value) {
       final item = Map<String, dynamic>.from(value as Map);
+      final id = item['id'] as String;
+      final metadata = registry[id] is Map
+          ? Map<String, dynamic>.from(registry[id] as Map)
+          : <String, dynamic>{};
       return ExtensionInfo(
-        id: item['id'] as String,
-        name: item['name'] as String? ?? 'Extension WebView2',
+        id: id,
+        name: metadata['name'] as String? ?? item['name'] as String? ?? 'Extension WebView2',
+        version: metadata['version'] as String? ?? 'Manifest V3',
+        description: metadata['description'] as String? ?? 'Extension Chromium installée dans le profil standard WebView2.',
         enabled: item['enabled'] as bool? ?? false,
         kind: ExtensionKind.webExtension,
-        description: 'Extension Chromium installée dans le profil standard WebView2.',
+        hasPopup: false,
+        removable: true,
       );
     }).toList(growable: false);
   }
 
   @override
   Future<void> installFromUrl(String url) async {
-    throw UnsupportedError('Sur Windows, importez une archive ZIP contenant une extension Chromium décompressée. Les fichiers .crx et les archives XPI ne sont pas acceptés.');
+    throw UnsupportedError('Sur Windows, importez un dossier ou une archive ZIP contenant une extension Chromium Manifest V3. Les fichiers .crx et les archives XPI ne sont pas acceptés.');
   }
 
   @override
   Future<void> installFromFile(String path) async {
     final package = await WebView2ExtensionPackage.extract(path);
-    try {
-      await _invoke('add', {'path': package.directory.path});
-    } catch (_) {
-      if (await package.directory.exists()) {
-        await package.directory.delete(recursive: true);
+    final id = await _invoke('add', {'path': package.directory.path}) as String;
+    final registry = await _readRegistry();
+    final previous = registry[id] is Map
+        ? Map<String, dynamic>.from(registry[id] as Map)
+        : <String, dynamic>{};
+    final root = await _extensionRoot();
+    final relative = p.relative(package.directory.path, from: root.path);
+    if (!p.isWithin(root.path, package.directory.path)) {
+      throw StateError('Le dossier de l’extension est en dehors du répertoire StrasseBrowser.');
+    }
+    registry[id] = <String, String>{
+      'name': package.manifest.name,
+      'version': package.manifest.version,
+      'description': package.manifest.description,
+      'directory': relative,
+    };
+    await _writeRegistry(registry);
+
+    final previousDirectory = previous['directory'];
+    if (previousDirectory is String && previousDirectory != relative) {
+      final oldPath = p.normalize(p.join(root.path, previousDirectory));
+      if (p.isWithin(root.path, oldPath)) {
+        final oldDirectory = Directory(oldPath);
+        if (await oldDirectory.exists()) await oldDirectory.delete(recursive: true);
       }
-      rethrow;
     }
   }
 
@@ -868,6 +925,19 @@ class _WindowsExtensionApi implements ExtensionApi {
   @override
   Future<void> uninstall(String id) async {
     await _invoke('remove', {'id': id});
+    final registry = await _readRegistry();
+    final metadata = registry.remove(id);
+    await _writeRegistry(registry);
+    if (metadata is Map && metadata['directory'] is String) {
+      final root = await _extensionRoot();
+      final directory = p.normalize(p.join(root.path, metadata['directory'] as String));
+      if (p.isWithin(root.path, directory)) {
+        final entityType = await FileSystemEntity.type(directory, followLinks: false);
+        if (entityType == FileSystemEntityType.directory) {
+          await Directory(directory).delete(recursive: true);
+        }
+      }
+    }
   }
 
   @override
@@ -899,15 +969,31 @@ class WebView2ExtensionPackage {
     required this.manifest,
   });
 
-  static Future<WebView2ExtensionManifest> inspect(String archivePath) async {
-    final archive = await _readArchive(archivePath);
+  static Future<WebView2ExtensionManifest> inspect(String sourcePath) async {
+    final directoryType = await FileSystemEntity.type(sourcePath, followLinks: false);
+    if (directoryType == FileSystemEntityType.directory) {
+      final manifestFile = File(p.join(sourcePath, 'manifest.json'));
+      if (!await manifestFile.exists()) {
+        throw const FormatException('Le dossier choisi ne contient pas manifest.json à sa racine.');
+      }
+      return _parseManifest(utf8.decode(await manifestFile.readAsBytes()));
+    }
+    final archive = await _readArchive(sourcePath);
     return _manifest(archive).manifest;
   }
 
-  static Future<WebView2ExtensionPackage> extract(String archivePath) async {
-    final input = File(archivePath);
-    if (!await input.exists()) throw const FileSystemException('Archive d’extension introuvable.');
-    final archiveBytes = await input.readAsBytes();
+  static Future<WebView2ExtensionPackage> extract(String sourcePath) async {
+    final sourceType = await FileSystemEntity.type(sourcePath, followLinks: false);
+    if (sourceType == FileSystemEntityType.directory) {
+      return _copyDirectory(sourcePath);
+    }
+    return _extractArchive(sourcePath);
+  }
+
+  static Future<WebView2ExtensionPackage> _extractArchive(String archivePath) async {
+    final file = File(archivePath);
+    if (!await file.exists()) throw const FileSystemException('Archive d’extension introuvable.');
+    final archiveBytes = await file.readAsBytes();
     if (archiveBytes.isEmpty || archiveBytes.length > 50 * 1024 * 1024) {
       throw const FormatException('L’archive d’extension dépasse la taille autorisée.');
     }
@@ -928,11 +1014,9 @@ class WebView2ExtensionPackage {
       }
     }
 
-    final support = await getApplicationSupportDirectory();
-    final extensionRoot = Directory(p.join(support.path, 'strasse-browser-extensions'));
-    await extensionRoot.create(recursive: true);
+    final root = await _extensionRoot();
     final digest = sha256.convert(archiveBytes).toString().substring(0, 24);
-    final destination = Directory(p.join(extensionRoot.path, digest));
+    final destination = Directory(p.join(root.path, digest));
     if (await destination.exists()) {
       if (await File(p.join(destination.path, 'manifest.json')).exists()) {
         return WebView2ExtensionPackage(directory: destination, manifest: inspected.manifest);
@@ -940,7 +1024,7 @@ class WebView2ExtensionPackage {
       await destination.delete(recursive: true);
     }
 
-    final staging = Directory(p.join(extensionRoot.path, '.$digest-' + DateTime.now().microsecondsSinceEpoch.toString() + '.tmp'));
+    final staging = Directory(p.join(root.path, '.$digest-' + DateTime.now().microsecondsSinceEpoch.toString() + '.tmp'));
     await staging.create(recursive: true);
     try {
       for (final entry in entries) {
@@ -953,13 +1037,11 @@ class WebView2ExtensionPackage {
         if (!p.isWithin(staging.path, outputPath)) {
           throw const FormatException('Un chemin de fichier sort du dossier de l’extension.');
         }
-        final file = File(outputPath);
-        await file.parent.create(recursive: true);
-        await file.writeAsBytes(entry.content, flush: true);
+        final output = File(outputPath);
+        await output.parent.create(recursive: true);
+        await output.writeAsBytes(entry.content, flush: true);
       }
-
-      final manifestFile = File(p.join(staging.path, 'manifest.json'));
-      if (!await manifestFile.exists()) {
+      if (!await File(p.join(staging.path, 'manifest.json')).exists()) {
         throw const FormatException('Le fichier manifest.json est absent à la racine de l’extension.');
       }
       await staging.rename(destination.path);
@@ -967,8 +1049,82 @@ class WebView2ExtensionPackage {
       if (await staging.exists()) await staging.delete(recursive: true);
       rethrow;
     }
-
     return WebView2ExtensionPackage(directory: destination, manifest: inspected.manifest);
+  }
+
+  static Future<WebView2ExtensionPackage> _copyDirectory(String sourcePath) async {
+    final source = Directory(sourcePath).absolute;
+    final manifestFile = File(p.join(source.path, 'manifest.json'));
+    if (!await manifestFile.exists()) {
+      throw const FormatException('Le dossier choisi ne contient pas manifest.json à sa racine.');
+    }
+    final manifest = _parseManifest(utf8.decode(await manifestFile.readAsBytes()));
+    final files = <({File source, String relative, int size})>[];
+    var totalSize = 0;
+
+    await for (final entity in source.list(recursive: true, followLinks: false)) {
+      if (entity is! File) continue;
+      final fileType = await FileSystemEntity.type(entity.path, followLinks: false);
+      if (fileType != FileSystemEntityType.file) continue;
+      final relativePath = p.relative(entity.path, from: source.path).split(p.separator).join('/');
+      final relative = _safeArchivePath(relativePath);
+      final size = await entity.length();
+      if (size > 32 * 1024 * 1024) {
+        throw const FormatException('Un fichier de l’extension dépasse 32 Mo.');
+      }
+      totalSize += size;
+      if (files.length >= 2500 || totalSize > 120 * 1024 * 1024) {
+        throw const FormatException('Le dossier de l’extension dépasse les limites autorisées.');
+      }
+      files.add((source: entity, relative: relative, size: size));
+    }
+
+    if (!files.any((entry) => entry.relative == 'manifest.json')) {
+      throw const FormatException('Le manifeste de l’extension n’a pas pu être lu.');
+    }
+
+    final root = await _extensionRoot();
+    final digestInput = BytesBuilder(copy: false);
+    final sortedFiles = files.toList()..sort((a, b) => a.relative.compareTo(b.relative));
+    for (final entry in sortedFiles) {
+      digestInput.add(utf8.encode(entry.relative));
+      digestInput.addByte(0);
+      digestInput.add(await entry.source.readAsBytes());
+    }
+    final digest = sha256.convert(digestInput.takeBytes()).toString().substring(0, 24);
+    final destination = Directory(p.join(root.path, digest));
+    if (await destination.exists()) {
+      if (await File(p.join(destination.path, 'manifest.json')).exists()) {
+        return WebView2ExtensionPackage(directory: destination, manifest: manifest);
+      }
+      await destination.delete(recursive: true);
+    }
+
+    final staging = Directory(p.join(root.path, '.$digest-' + DateTime.now().microsecondsSinceEpoch.toString() + '.tmp'));
+    await staging.create(recursive: true);
+    try {
+      for (final entry in files) {
+        final outputPath = p.normalize(p.join(staging.path, entry.relative));
+        if (!p.isWithin(staging.path, outputPath)) {
+          throw const FormatException('Un chemin de fichier sort du dossier de l’extension.');
+        }
+        final output = File(outputPath);
+        await output.parent.create(recursive: true);
+        await entry.source.copy(output.path);
+      }
+      await staging.rename(destination.path);
+    } catch (_) {
+      if (await staging.exists()) await staging.delete(recursive: true);
+      rethrow;
+    }
+    return WebView2ExtensionPackage(directory: destination, manifest: manifest);
+  }
+
+  static Future<Directory> _extensionRoot() async {
+    final support = await getApplicationSupportDirectory();
+    final root = Directory(p.join(support.path, 'strasse-browser-extensions'));
+    await root.create(recursive: true);
+    return root;
   }
 
   static Future<Archive> _readArchive(String path) async {
@@ -990,12 +1146,15 @@ class WebView2ExtensionPackage {
     if (manifests.length != 1) {
       throw const FormatException('L’archive doit contenir exactement un fichier manifest.json.');
     }
-
-    final entry = manifests.single;
-    final path = _safeArchivePath(entry.name);
+    final path = _safeArchivePath(manifests.single.name);
     final slash = path.lastIndexOf('/');
     final prefix = slash < 0 ? '' : path.substring(0, slash + 1);
-    final dynamic decoded = jsonDecode(utf8.decode(entry.content));
+    final manifest = _parseManifest(utf8.decode(manifests.single.content));
+    return (manifest: manifest, prefix: prefix);
+  }
+
+  static WebView2ExtensionManifest _parseManifest(String source) {
+    final dynamic decoded = jsonDecode(source);
     if (decoded is! Map<String, dynamic> || decoded['manifest_version'] != 3) {
       throw const FormatException('Seules les extensions Chromium Manifest V3 sont prises en charge sur Windows.');
     }
@@ -1008,15 +1167,12 @@ class WebView2ExtensionPackage {
     if (name.isEmpty || version.isEmpty) {
       throw const FormatException('Le nom ou la version manque dans le manifeste de l’extension.');
     }
-    return (
-      manifest: WebView2ExtensionManifest(
-        name: name,
-        version: version,
-        description: (decoded['description'] as String? ?? '').trim(),
-        permissions: permissions,
-        hostPermissions: hosts,
-      ),
-      prefix: prefix,
+    return WebView2ExtensionManifest(
+      name: name,
+      version: version,
+      description: (decoded['description'] as String? ?? '').trim(),
+      permissions: permissions,
+      hostPermissions: hosts,
     );
   }
 

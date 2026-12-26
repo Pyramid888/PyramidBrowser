@@ -313,9 +313,15 @@ class ExtensionsPanel extends ConsumerWidget {
         child: Wrap(spacing: 8, runSpacing: 4, children: [
           FilledButton.tonalIcon(
             icon: const Icon(Icons.upload_file_rounded),
-            label: Text(api.supportsXpi ? 'Fichier .xpi' : 'Fichier .json / .js / .zip'),
+            label: Text(api.supportsXpi ? 'Fichier .xpi' : (Platform.isWindows ? 'Archive ZIP Manifest V3' : 'Fichier .json / .js / .zip')),
             onPressed: () => pickAndInstallExtension(context, ref),
           ),
+          if (Platform.isWindows)
+            FilledButton.tonalIcon(
+              icon: const Icon(Icons.folder_open_rounded),
+              label: const Text('Dossier Manifest V3'),
+              onPressed: () => pickAndInstallWebView2Directory(context, ref),
+            ),
           if (api.supportsXpi)
             FilledButton.tonalIcon(
               icon: const Icon(Icons.link_rounded),
@@ -333,6 +339,11 @@ class ExtensionsPanel extends ConsumerWidget {
             ),
         ]),
       ),
+      if (Platform.isWindows)
+        const Padding(
+          padding: EdgeInsets.fromLTRB(16, 4, 16, 8),
+          child: Text('WebView2 accepte les extensions Chromium Manifest V3 depuis un dossier ou une archive ZIP. Les fenêtres contextuelles et les boutons d’extension ne disposent pas de leur barre d’outils native dans cette intégration.'),
+        ),
       Expanded(
         child: list.when(
           loading: () => const Center(child: CircularProgressIndicator()),

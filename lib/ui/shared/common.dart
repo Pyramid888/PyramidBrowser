@@ -408,6 +408,21 @@ Future<void> pickAndInstallExtension(BuildContext context, WidgetRef ref) async 
   }
 }
 
+
+Future<void> pickAndInstallWebView2Directory(BuildContext context, WidgetRef ref) async {
+  final path = await FilePicker.platform.getDirectoryPath(dialogTitle: 'Choisir un dossier d’extension Manifest V3');
+  if (path == null) return;
+  final api = ref.read(engineProvider).extensions;
+  try {
+    if (!await _confirmWebView2ExtensionPermissions(context, path)) return;
+    await api.installFromFile(path);
+    ref.invalidate(extensionsProvider);
+    toast(ref, 'Extension installée');
+  } catch (error) {
+    toast(ref, "Échec de l'installation : $error");
+  }
+}
+
 Future<void> installExtensionFromUrlDialog(BuildContext context, WidgetRef ref) async {
   final url = await promptText(context, "Installer depuis une URL", hint: 'https://…/extension.xpi');
   if (url == null || url.trim().isEmpty) return;
