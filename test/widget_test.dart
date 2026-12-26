@@ -59,7 +59,7 @@ void main() {
     expect(app.theme?.useMaterial3, isTrue);
     expect(app.theme?.visualDensity, VisualDensity.compact);
     expect(app.theme?.canvasColor, StrasseColors.toolbarLight);
-    expect(app.theme?.scaffoldBackgroundColor, const Color(0xFFF7F9FC));
+    expect(app.theme?.scaffoldBackgroundColor, StrasseColors.desktopPageLight);
   });
 
   testWidgets('accent presets preserve the base surface and AMOLED uses true black', (tester) async {
