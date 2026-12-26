@@ -35,7 +35,6 @@ class WebView2WindowsEngine implements BrowserEngineController {
   WebViewEnvironment? _environment;
   WebView2ProfileVault? _profileVault;
   Directory? _privateRoot;
-  String? _defaultUserAgent;
   String? _runtimeVersion;
   String? _blockedNoticeHost;
   String? _activeTabId;
@@ -140,7 +139,9 @@ class WebView2WindowsEngine implements BrowserEngineController {
       _profileVault!.profileDirectory.path,
       isolationMode: config.isolationMode,
     );
-    _defaultUserAgent = await InAppWebViewController.getDefaultUserAgent();
+    // The static manager-channel API is not implemented by the Windows
+    // platform implementation. WebView2 uses its native default user agent
+    // unless a mobile user agent is explicitly applied in setDesktopMode().
     _initialized = true;
     _events.add(EngineNotice('WebView2 $version prêt · profil StrasseBrowser isolé.'));
   }
@@ -341,7 +342,7 @@ class WebView2WindowsEngine implements BrowserEngineController {
     if (tab == null || c == null || tab.desktopMode == enabled) return;
     tab.desktopMode = enabled;
     const mobileAgent = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:120.0) Gecko/20100101 Firefox/120.0 Mobile';
-    await c.setSettings(settings: InAppWebViewSettings(userAgent: enabled ? _defaultUserAgent : mobileAgent));
+    await c.setSettings(settings: InAppWebViewSettings(userAgent: enabled ? null : mobileAgent));
     final url = await c.getUrl();
     if (url != null) await c.loadUrl(urlRequest: URLRequest(url: url));
   }
