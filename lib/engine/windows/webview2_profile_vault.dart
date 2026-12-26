@@ -73,15 +73,31 @@ class WebView2ProfileVault {
     await _recoverVaultFileState();
 
     final deletingDirectory = Directory('${profileDirectory.path}.sealed.tmp');
-    if (await deletingDirectory.exists()) {
-      await deletingDirectory.delete(recursive: true);
-    }
     final temporaryDirectory = Directory('${profileDirectory.path}.restore.tmp');
-    if (await temporaryDirectory.exists()) {
-      await temporaryDirectory.delete(recursive: true);
-    }
+    final interruptedRestore = await temporaryDirectory.exists();
+    final interruptedSeal = await deletingDirectory.exists();
 
-    if (await _directoryHasFiles(profileDirectory)) {
+    Archive? archive;
+    if (interruptedRestore || interruptedSeal) {
+      // The encrypted archive is the only complete source after an interrupted
+      // extraction or profile-directory cleanup. Authenticate it before deleting
+      // either directory so a damaged archive never destroys the remaining data.
+      if (!await vaultFile.exists()) {
+        throw const FormatException(
+          'Une opération de profil WebView2 a été interrompue sans archive de récupération.',
+        );
+      }
+      archive = await _decodeArchiveBytes(await vaultFile.readAsBytes());
+      if (await deletingDirectory.exists()) {
+        await deletingDirectory.delete(recursive: true);
+      }
+      if (await profileDirectory.exists()) {
+        await profileDirectory.delete(recursive: true);
+      }
+      if (await temporaryDirectory.exists()) {
+        await temporaryDirectory.delete(recursive: true);
+      }
+    } else if (await _directoryHasFiles(profileDirectory)) {
       await seal();
     } else if (await profileDirectory.exists()) {
       await profileDirectory.delete(recursive: true);
@@ -92,7 +108,7 @@ class WebView2ProfileVault {
       return;
     }
 
-    final archive = await _decodeArchiveBytes(await vaultFile.readAsBytes());
+    archive ??= await _decodeArchiveBytes(await vaultFile.readAsBytes());
     await temporaryDirectory.create(recursive: true);
     try {
       for (final entry in archive) {

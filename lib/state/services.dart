@@ -264,16 +264,35 @@ class AppServices {
   }
 
   Future<void> _migrateLegacyStandardData() async {
-    if (!await AppDatabase.hasLegacyDatabase(profile: profileId)) return;
+    final hasLegacyDatabase =
+        await AppDatabase.hasLegacyDatabase(profile: profileId);
+    final hasLegacyPreferences = rawPrefs.getKeys().any(
+      (key) => key.startsWith(StrasseVaultPreferences.legacyPrefix),
+    );
     final legacyKey = await KeyVault.readLegacyMasterKey();
-    if (legacyKey == null) return;
+
+    if (legacyKey == null) {
+      if (hasLegacyDatabase || hasLegacyPreferences) {
+        throw StateError(
+          'Des données historiques existent, mais leur clé de migration est absente. Les fichiers d’origine sont conservés.',
+        );
+      }
+      await _retireLegacyMasterKeyWhenSafe();
+      return;
+    }
 
     AppDatabase? legacyDb;
     final legacyCipher = FieldCipher.create(legacyKey);
     var migrationSucceeded = false;
     try {
-      legacyDb = await AppDatabase.openLegacyWithKey(legacyKey, profile: profileId);
-      await _copyStandardRows(legacyDb, db, legacyCipher, cipher);
+      if (hasLegacyDatabase) {
+        legacyDb = await AppDatabase.openLegacyWithKey(
+          legacyKey,
+          profile: profileId,
+        );
+        await _copyStandardRows(legacyDb, db, legacyCipher, cipher);
+      }
+
       await StrasseVaultPreferences.migrateLegacyPreferences(
         rawPrefs,
         legacyCipher,
@@ -294,6 +313,10 @@ class AppServices {
         }
       }
       legacyKey.fillRange(0, legacyKey.length, 0);
+    }
+
+    if (migrationSucceeded && !hasLegacyDatabase) {
+      await _retireLegacyMasterKeyWhenSafe();
     }
   }
 
@@ -348,13 +371,16 @@ class AppServices {
 
   Future<void> _migrateLegacyVaultData(AppDatabase target, FieldCipher to) async {
     final hasLegacy = await AppDatabase.hasLegacyDatabase(profile: profileId);
-    final legacyKey = await KeyVault.readLegacyMasterKey();
-    if (!hasLegacy || legacyKey == null) {
-      if (!await KeyVault.dataSplitMigrationComplete()) {
-        await KeyVault.markDataSplitMigrationComplete();
-      }
-      legacyKey?.fillRange(0, legacyKey.length, 0);
+    if (!hasLegacy) {
+      await _retireLegacyMasterKeyWhenSafe();
       return;
+    }
+
+    final legacyKey = await KeyVault.readLegacyMasterKey();
+    if (legacyKey == null) {
+      throw StateError(
+        'Une ancienne base de données existe pour ce profil, mais sa clé historique est absente. Les données sont conservées et la migration reste en attente.',
+      );
     }
 
     AppDatabase? legacyDb;
@@ -391,11 +417,20 @@ class AppServices {
     }
 
     if (migrated) {
-      // The old key is retained while other profiles may still have a legacy
-      // database. It stays in OS-protected storage and is removed only after a
-      // future migration verifies every remaining profile.
-      await KeyVault.markDataSplitMigrationComplete();
+      await _retireLegacyMasterKeyWhenSafe();
     }
+  }
+
+  Future<void> _retireLegacyMasterKeyWhenSafe() async {
+    // Removed profiles and interrupted SQLCipher conversions may leave
+    // database backups behind. Corrupt legacy preferences also retain the key.
+    if (await AppDatabase.hasAnyLegacyDatabase()) return;
+    final hasLegacyPreferences = rawPrefs.getKeys().any(
+      (key) => key.startsWith(StrasseVaultPreferences.legacyPrefix),
+    );
+    if (hasLegacyPreferences) return;
+    await KeyVault.eraseLegacyMasterKey();
+    await KeyVault.markDataSplitMigrationComplete();
   }
 
   Future<void> _migrateLegacyDownloadFiles(

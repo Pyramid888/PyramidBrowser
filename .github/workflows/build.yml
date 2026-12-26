@@ -129,10 +129,15 @@ jobs:
         run: flutter test test/network_guard_test.dart
       - name: Test WebView2 profile crash recovery
         run: flutter test test/webview2_profile_vault_test.dart
+      - name: Test legacy database path detection
+        run: flutter test test/database_legacy_paths_test.dart
       - name: Test WebView2 extension package validation
         run: flutter test test/webview2_extension_package_test.dart
       - name: Test iOS static content extension package
         run: flutter test test/ios_content_script_package_test.dart
+
+      - name: Run complete Flutter test suite
+        run: flutter test
 
       - name: Export release signing SHA-1 for Google OAuth
         shell: bash
