@@ -220,8 +220,10 @@ class BrowserNotifier extends StateNotifier<BrowserState> {
     bool appMode = false,
     String? groupId,
   }) async {
+    if (url != null && url.isNotEmpty && url != kHomeUrl) {
+      if (!await _isAllowedTopLevelUrl(url)) return '';
+    }
     final isUrl = url != null && url.isNotEmpty && url != kHomeUrl;
-    if (isUrl && !await _isAllowedTopLevelUrl(url)) return '';
     if (secret && !ref.read(servicesProvider).vaultUnlocked) {
       throw StateError('StrasseVault doit être déverrouillé avant l’ouverture d’un onglet privé.');
     }
@@ -551,6 +553,7 @@ class BrowserNotifier extends StateNotifier<BrowserState> {
       return;
     }
     final id = await openTab(url: url, secret: a.isSecret, select: false, containerId: a.containerId, groupId: a.groupId);
+    if (id.isEmpty) return;
     state = state.copyWith(tabs: [for (final t in state.tabs) t.id == a.id ? t.copyWith(splitWith: id) : (t.id == id ? t.copyWith(splitWith: a.id) : t)]);
   }
 
