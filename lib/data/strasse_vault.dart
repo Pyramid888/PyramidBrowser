@@ -610,6 +610,7 @@ class StrasseVault {
     final input = await sealedFile.open();
     final output = await temporary.open(mode: FileMode.write);
     var outputClosed = false;
+    var inputClosed = false;
     try {
       await protectPath(temporary.path);
       final magic = await _readExact(input, 7);
@@ -668,6 +669,10 @@ class StrasseVault {
       if (await sealedBackup.exists()) await sealedBackup.delete();
     } catch (_) {
       if (!outputClosed) await output.close();
+      if (!inputClosed) {
+        await input.close();
+        inputClosed = true;
+      }
       if (await temporary.exists()) {
         await eraseTemporaryFile(temporary);
       }
@@ -700,7 +705,7 @@ class StrasseVault {
       }
       rethrow;
     } finally {
-      await input.close();
+      if (!inputClosed) await input.close();
       rootKey.fillRange(0, rootKey.length, 0);
     }
   }
