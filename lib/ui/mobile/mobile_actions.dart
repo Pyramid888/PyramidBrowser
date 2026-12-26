@@ -141,7 +141,7 @@ class SecretIntroPage extends StatelessWidget {
           body: Padding(
             padding: const EdgeInsets.all(28),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              const Icon(Icons.visibility_off_rounded, size: 56, color: PyramidColors.secretAccent),
+              const Icon(Icons.visibility_off_rounded, size: 56, color: StrasseColors.secretAccent),
               const SizedBox(height: 18),
               Text('Gardez votre navigation privée et sûre', style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w700)),
               const SizedBox(height: 18),
@@ -158,7 +158,7 @@ class SecretIntroPage extends StatelessWidget {
               Align(
                 alignment: Alignment.centerRight,
                 child: FilledButton(
-                  style: FilledButton.styleFrom(backgroundColor: PyramidColors.secretAccent, padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 14)),
+                  style: FilledButton.styleFrom(backgroundColor: StrasseColors.secretAccent, padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 14)),
                   onPressed: () => Navigator.pop(context, true),
                   child: const Text('Démarrer'),
                 ),

@@ -158,7 +158,7 @@ class _MenuPanel extends ConsumerWidget {
                                 const Icon(Icons.public_rounded, size: 30),
                                 const SizedBox(width: 12),
                                 Text(
-                                  tr('PyramidBrowser'),
+                                  tr('StrasseBrowser'),
                                   style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
                                 ),
                               ],

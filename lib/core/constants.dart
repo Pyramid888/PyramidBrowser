@@ -64,6 +64,6 @@ const List<QuickLink> kDefaultQuickLinks = [
 ];
 
 class AppIdentity {
-  static const name = 'PyramidBrowser';
+  static const name = 'StrasseBrowser';
   static const secretMarker = 'secret';
 }

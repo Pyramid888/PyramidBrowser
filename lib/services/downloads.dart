@@ -25,7 +25,7 @@ class DownloadsNotifier extends StateNotifier<List<DownloadItem>> {
   final Dio _dio = Dio(BaseOptions(
     connectTimeout: const Duration(seconds: 20),
     followRedirects: true,
-    headers: {'User-Agent': 'Mozilla/5.0 (PyramidBrowser)'},
+    headers: {'User-Agent': 'Mozilla/5.0 (StrasseBrowser)'},
   ));
   final Map<int, _Job> _jobs = {};
   final Map<int, Future<void>> _running = {};

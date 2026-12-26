@@ -1,5 +1,5 @@
-name: pyramid_browser
-description: "PyramidBrowser - navigateur web multiplateforme (Android, iOS, Windows) axé sur la vie privée."
+name: strasse_browser
+description: "StrasseBrowser - navigateur web multiplateforme (Android, iOS, Windows) axé sur la vie privée."
 publish_to: "none"
 version: 1.0.2+3
 
@@ -55,8 +55,8 @@ dependencies:
   printing: ^5.13.1
 
   # Plugin iOS local : WKWebView + WKContentRuleList + WKUserScript (Swift)
-  pyramid_webkit:
-    path: packages/pyramid_webkit
+  strasse_webkit:
+    path: packages/strasse_webkit
 
 dev_dependencies:
   flutter_test:

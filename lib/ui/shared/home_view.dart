@@ -437,11 +437,11 @@ class _SecretHome extends StatelessWidget {
   const _SecretHome();
   @override
   Widget build(BuildContext context) => Container(
-        color: PyramidColors.secretBg,
+        color: StrasseColors.secretBg,
         alignment: Alignment.center,
         padding: const EdgeInsets.all(32),
         child: Column(mainAxisSize: MainAxisSize.min, children: const [
-          Icon(Icons.visibility_off_rounded, size: 64, color: PyramidColors.secretAccent),
+          Icon(Icons.visibility_off_rounded, size: 64, color: StrasseColors.secretAccent),
           SizedBox(height: 16),
           Text('Mode Secret', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700, color: Colors.white)),
           SizedBox(height: 10),
@@ -491,7 +491,7 @@ class _DesktopHomeState extends ConsumerState<_DesktopHome> {
               Material(
                 elevation: 3,
                 borderRadius: BorderRadius.circular(30),
-                color: dark ? PyramidColors.toolbarDark : Colors.white,
+                color: dark ? StrasseColors.toolbarDark : Colors.white,
                 child: TextField(
                   controller: _c,
                   textInputAction: TextInputAction.search,

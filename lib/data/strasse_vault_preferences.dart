@@ -6,7 +6,7 @@ import 'cipher.dart';
 
 /// Adaptateur SharedPreferences qui ne conserve que des clés et valeurs chiffrées
 /// dans le magasin natif. Les clés des extensions et des plugins ne sont pas
-/// migrées : seules les préférences identifiées comme appartenant à PyramidBrowser
+/// migrées : seules les préférences identifiées comme appartenant à StrasseBrowser
 /// sont reprises au premier lancement du coffre.
 class StrasseVaultPreferences implements SharedPreferences {
   static const String _prefix = 'strasse_device_p1_';
