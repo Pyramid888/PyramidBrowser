@@ -1,101 +1,101 @@
 # StrasseBrowser
 
-**StrasseBrowser** est un navigateur web pour Android, iOS et Windows. Il regroupe les onglets, les favoris, les outils de lecture et les protections de confidentialité dans une interface adaptée au téléphone comme au PC.
+**StrasseBrowser** is a web browser for Android, iOS, and Windows. It brings tabs, bookmarks, reading tools, and privacy protections together in an interface adapted to both phones and desktop computers.
 
-## Télécharger
+## Downloads
 
-- [Versions et téléchargements StrasseBrowser](https://github.com/Pyramid888/StrasseBrowser/releases)
-- [Dernières compilations et artefacts de test](https://github.com/Pyramid888/StrasseBrowser/actions)
+- [StrasseBrowser releases and downloads](https://github.com/Pyramid888/StrasseBrowser/releases)
+- [Latest builds and test artifacts](https://github.com/Pyramid888/StrasseBrowser/actions)
 
-| Appareil | Format | Installation |
+| Device | Package | Installation |
 |---|---|---|
-| Android | APK universel | Télécharger le fichier puis l'ouvrir sur l'appareil. Autoriser l'installation de cette application lorsque Android le demande. |
-| iPhone et iPad | IPA non signée | Nécessite une méthode de signature et d'installation compatible avec iOS. Un IPA non signé n'est pas installable directement depuis l'App Store. |
-| Windows | Installeur EXE | Télécharger puis lancer l'installeur. |
-| Windows | Archive ZIP | Extraire le dossier puis lancer StrasseBrowser.exe. |
+| Android | Universal APK | Download the file and open it on your device. Allow installation when Android prompts you. |
+| iPhone and iPad | Unsigned IPA | Requires a signing and installation method compatible with iOS. An unsigned IPA cannot be installed directly from the App Store. |
+| Windows | EXE installer | Download and run the installer. |
+| Windows | ZIP archive | Extract the folder and launch `StrasseBrowser.exe`. |
 
-La disponibilité des paquets dépend de la dernière compilation publiée. Les artefacts GitHub Actions sont destinés aux tests ; les versions stables se trouvent dans Releases.
+Package availability depends on the latest published build. GitHub Actions artifacts are intended for testing; stable releases are published under Releases.
 
 ## Interface
 
 ### Windows
 
-L'interface de bureau reprend certains choix visuels de Firefox Nova (Firefox 157) sans copier ses ressources : onglets-bulles arrondis, sélection légèrement surélevée, champ d'adresse incurvé, boutons ronds, surfaces mauves discrètes et palette chaude en thème clair comme sombre. La barre latérale, les onglets verticaux, les groupes, l'écran partagé et les raccourcis clavier restent disponibles.
+The desktop interface takes inspiration from selected visual ideas in Firefox Nova (Firefox 157), without copying its assets: rounded bubble-style tabs, a subtly raised active tab, a curved address field, circular buttons, discreet purple surfaces, and warm light and dark palettes. The sidebar, vertical tabs, tab groups, split view, and keyboard shortcuts remain available.
 
-Le **mode compact** réduit la hauteur des onglets et de la barre d'outils pour laisser plus de place aux pages web. Il est activable dans Paramètres > Affichage.
+**Compact mode** reduces the height of the tabs and toolbar to leave more room for web pages. It can be enabled under Settings > Appearance.
 
-### Android et iOS
+### Android and iOS
 
-L'interface mobile privilégie les commandes accessibles au pouce, dans l'esprit de Samsung Internet : barre de navigation inférieure flottante, accès rapide au retour, à l'avance, à l'accueil, aux favoris, aux onglets et au menu, ainsi qu'un panneau d'outils en grille. Les actions affichées dans la barre et le menu sont personnalisables.
+The mobile interface prioritizes thumb-friendly controls, taking inspiration from Samsung Internet: a floating bottom navigation bar, quick access to Back, Forward, Home, Bookmarks, Tabs, and the menu, plus a grid-based tools panel. The actions shown in the bar and menu can be customized.
 
-Dans Paramètres > Affichage, la barre d'adresse peut rester en bas ou être déplacée en haut. Le balayage horizontal sur la barre inférieure permet de passer d'un onglet à l'autre. Le gestionnaire d'onglets propose plusieurs présentations.
+Under Settings > Appearance, the address bar can be kept at the bottom or moved to the top. Swipe horizontally across the bottom bar to switch tabs. The tab manager offers several layouts.
 
-## Navigation
+## Browsing features
 
-- Onglets, groupes, conteneurs et restauration de session.
-- Gestionnaire d'onglets en grille, liste et pile sur mobile.
-- Barre latérale, onglets verticaux et affichage partagé sur Windows.
-- Historique, favoris, collections, notes et téléchargements.
-- Suggestions de recherche, moteurs configurables et accès rapide.
-- Mode Lecteur, traduction, lecture à voix haute, impression et export PDF.
-- Version ordinateur des sites, recherche dans la page et lecture vidéo.
-- Raccourcis clavier sur Windows et barre d'outils personnalisable sur mobile.
+- Tabs, groups, containers, and session restoration.
+- Grid, list, and stack layouts in the mobile tab manager.
+- Sidebar, vertical tabs, and split view on Windows.
+- History, bookmarks, collections, notes, and downloads.
+- Search suggestions, configurable search engines, and quick access.
+- Reader Mode, translation, text-to-speech, printing, and PDF export.
+- Desktop site mode, find-in-page, and video playback.
+- Windows keyboard shortcuts and a customizable mobile toolbar.
 
-## Confidentialité et sécurité
+## Privacy and security
 
-- Filtrage publicitaire et anti-traqueurs fondé sur les listes installées.
-- Navigation HTTPS uniquement et protections contre plusieurs formes de fingerprinting.
-- Autorisations de site et gestion des cookies selon les possibilités du moteur.
-- Profils de navigation séparés, conteneurs et sessions privées non persistantes.
-- Verrouillage automatique de StrasseVault après cinq minutes d'inactivité ou lorsque l'application passe en arrière-plan.
+- Ad and tracker filtering based on installed filter lists.
+- HTTPS-only browsing and protections against several forms of fingerprinting.
+- Website permissions and cookie management, subject to engine capabilities.
+- Separate browsing profiles, containers, and non-persistent private sessions.
+- StrasseVault automatically locks after five minutes of inactivity or when the app moves to the background.
 
 ### StrasseVault
 
-StrasseBrowser sépare le stockage standard de l'espace privé :
+StrasseBrowser separates standard storage from its private space:
 
-- **Mode Standard** : ouverture habituelle, sans phrase secrète. Les données utilisent une clé aléatoire protégée par le stockage sécurisé du système et une base SQLCipher indépendante.
-- **StrasseVault** : espace distinct pour les onglets privés, mots de passe, favoris secrets et téléchargements scellés. La clé maître est protégée par une phrase secrète dérivée avec Argon2id et peut être déverrouillée par biométrie ou authentification système lorsque la plateforme le permet.
+- **Standard Mode**: regular browsing without a passphrase. Data uses a random key protected by the operating system's secure storage and an independent SQLCipher database.
+- **StrasseVault**: a separate space for private tabs, passwords, secret bookmarks, and sealed downloads. Its master key is protected by a passphrase-derived key using Argon2id. Biometric or system authentication can also unlock it where the platform supports this.
 
-Les écritures de l'enveloppe de clé sont vérifiées avant remplacement. StrasseVault conserve temporairement l'enveloppe précédente pour revenir en arrière si le remplacement est interrompu, ainsi qu'une copie exacte du nouveau document vérifié. Si le fichier principal est tronqué ou altéré après son écriture, cette copie permet de le restaurer sans réactiver l'ancienne phrase secrète. Les copies de récupération sont supprimées après un déverrouillage authentifié réussi. Le verrouillage ferme les services privés, scelle la base et efface les copies de clé conservées en mémoire par l'application.
+Key-envelope writes are verified before replacement. StrasseVault temporarily retains the previous envelope to support rollback if a replacement is interrupted, as well as an exact copy of the newly verified document. If the main file is truncated or altered after writing, this copy can restore it without reactivating the previous passphrase. Recovery copies are deleted after a successful authenticated unlock. Locking closes private services, seals the database, and clears key copies retained in the application's memory.
 
-La suppression d'un fichier ne garantit toutefois pas l'effacement physique de tous ses blocs sur un SSD, dans les sauvegardes ou dans les instantanés du système.
+Deleting a file does not guarantee physical erasure of every underlying storage block on an SSD, in backups, or in system snapshots.
 
-### Mode Isolement
+### Isolation Mode
 
-Le bouton Bouclier permet d'activer le Mode Isolement en navigation standard ; StrasseVault le force automatiquement. Les restrictions dépendent du moteur :
+The Shield button enables Isolation Mode during standard browsing; StrasseVault enables it automatically. Restrictions depend on the browser engine:
 
-- **Android — GeckoView** : restrictions sur JIT JavaScript, WebGL, WebRTC, plusieurs interfaces de capteurs et les autorisations accordées aux pages. Le filtre Shield intégré reste actif dans le coffre.
-- **iOS — WKWebView** : blocage de plusieurs interfaces web, de WebGL/WebRTC et des accès médias par scripts et règles WebKit. WKWebView ne fournit pas de commande publique équivalente pour désactiver son JIT.
-- **Windows — WebView2** : environnements séparés pour les onglets secrets, avec restrictions de démarrage sur JIT, WebGL, polices distantes et trafic WebRTC UDP. Certaines options moteur ne peuvent être appliquées qu'à la création d'un environnement ; les protections de page sont appliquées séparément.
+- **Android — GeckoView**: restrictions on JavaScript JIT, WebGL, WebRTC, several sensor interfaces, and permissions granted to pages. The built-in Shield filter remains active in the vault.
+- **iOS — WKWebView**: blocks several web interfaces, WebGL/WebRTC, and media access through scripts and WebKit rules. WKWebView does not expose a public command equivalent to disabling its JIT.
+- **Windows — WebView2**: separate environments for private tabs, with startup restrictions on JIT, WebGL, remote fonts, and WebRTC UDP traffic. Some engine options can only be applied when an environment is created; page-level protections are applied separately.
 
-Le filtre réseau refuse les hôtes locaux connus et de nombreuses plages IPv4/IPv6 non publiques présentes directement dans l'URL. Pour les navigations lancées depuis la barre d'adresse, il vérifie aussi les réponses du résolveur système et bloque un nom si l'une des adresses obtenues est non publique. Cette vérification reste une pré-vérification : elle ne peut pas épingler la résolution utilisée ensuite par WebView, ni contrôler uniformément les redirections, les liens ouverts depuis la page et les sous-ressources. Elle ne constitue donc **pas une protection complète contre le DNS rebinding** et ne remplace pas un pare-feu système ou un proxy réseau appliquant la politique à chaque requête.
+The network filter rejects known local hostnames and many non-public IPv4/IPv6 ranges when they appear directly in a URL. For navigations started from the address bar, it also checks the system resolver's responses and blocks a hostname if any returned address is non-public. This is only a pre-check: it cannot pin the resolution subsequently used by WebView, or uniformly control redirects, links opened from a page, and subresources. It is therefore **not complete DNS rebinding protection** and does not replace a system firewall or network proxy that enforces the policy on every request.
 
 ## Extensions
 
-La compatibilité est différente selon le moteur :
+Compatibility differs by engine:
 
-| Plateforme | Formats et limites |
+| Platform | Supported formats and limitations |
 |---|---|
-| Android — GeckoView | WebExtensions Firefox et modules XPI pris en charge par GeckoView, avec contrôle des autorisations. |
-| Windows — WebView2 | Extensions Chromium Manifest V3 depuis un dossier décompressé ou une archive ZIP. Les CRX et XPI ne sont pas importés directement. |
-| iOS — WKWebView | Scripts utilisateurs .js, listes de règles WebKit et sous-ensemble statique de scripts de contenu convertis depuis ZIP. Les services d'arrière-plan, API privilégiées, fenêtres contextuelles et extensions Firefox/Chromium complètes ne sont pas pris en charge. |
+| Android — GeckoView | Firefox WebExtensions and XPI add-ons supported by GeckoView, with permission controls. |
+| Windows — WebView2 | Chromium Manifest V3 extensions from an unpacked folder or ZIP archive. CRX and XPI files cannot be imported directly. |
+| iOS — WKWebView | User scripts (.js), WebKit rule lists, and a static subset of content scripts converted from ZIP archives. Background services, privileged APIs, pop-ups, and full Firefox/Chromium extensions are not supported. |
 
-Les extensions tierces sont réservées à l'espace standard ; elles ne sont pas injectées dans les onglets StrasseVault. Le filtre Shield intégré reste actif dans le coffre. Sur Windows, WebView2 ne fournit pas toutes les interfaces natives d'un navigateur complet pour les boutons et fenêtres contextuelles d'extensions.
+Third-party extensions are restricted to the standard space; they are not injected into StrasseVault tabs. The built-in Shield filter remains active in the vault. On Windows, WebView2 does not expose every native browser interface needed by extension buttons and pop-up windows.
 
-## Limites par plateforme
+## Platform limitations
 
-Les moteurs ne proposent pas les mêmes API. Certaines fonctions de WebKit sur iOS, les options de démarrage de WebView2 sur Windows et les API d'extensions sur mobile sont donc limitées ou différentes. Les builds automatisés valident la compilation et les tests logiciels, mais ne remplacent pas une validation manuelle sur chaque modèle d'appareil et chaque version du système.
+The engines do not provide identical APIs. Some features are therefore limited or behave differently due to iOS WebKit, Windows WebView2 startup options, and mobile extension APIs. Automated builds validate compilation and software tests, but do not replace manual testing on every device model and operating-system version.
 
-## Aide et signalement
+## Help and bug reports
 
-- [Signaler un bug](https://github.com/Pyramid888/StrasseBrowser/issues/new)
-- [Consulter les problèmes connus](https://github.com/Pyramid888/StrasseBrowser/issues)
-- [Consulter le dépôt](https://github.com/Pyramid888/StrasseBrowser)
+- [Report a bug](https://github.com/Pyramid888/StrasseBrowser/issues/new)
+- [View known issues](https://github.com/Pyramid888/StrasseBrowser/issues)
+- [Open the repository](https://github.com/Pyramid888/StrasseBrowser)
 
-Lors d'un signalement, indiquez l'appareil, la version du système, la version de StrasseBrowser et les étapes pour reproduire le problème. Ne publiez jamais de mot de passe, de phrase secrète, de jeton ou de clé privée.
+When reporting an issue, include your device, operating-system version, StrasseBrowser version, and steps to reproduce the problem. Never publish a password, passphrase, token, or private key.
 
-## Logiciels tiers
+## Third-party software
 
-StrasseBrowser s'appuie notamment sur Flutter, GeckoView, WebKit, WebView2 et plusieurs bibliothèques tierces. Chaque composant reste soumis à sa propre licence. Consultez les fichiers du dépôt et les licences des dépendances pour connaître les conditions applicables.
+StrasseBrowser uses Flutter, GeckoView, WebKit, WebView2, and several third-party libraries. Each component remains subject to its own license. Consult the repository files and dependency licenses for the applicable terms.
 
-Copyright (c) Pyramid888. All rights reserved.
+Copyright (c) Pyramid888.
