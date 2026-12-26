@@ -841,8 +841,7 @@ class StrasseEngine(private val activity: MainActivity, messenger: BinaryMesseng
     private fun enforceStandardOnly(ext: WebExtension, onReady: (WebExtension) -> Unit = {}) {
         val controller = runtime?.webExtensionController
         if (controller == null) {
-            setupExtension(ext)
-            onReady(ext)
+            notice("Extension ${ext.id} refusée : le contrôleur GeckoView n'est pas disponible.")
             return
         }
         controller.setAllowedInPrivateBrowsing(ext, false).done({ secured ->
@@ -852,12 +851,22 @@ class StrasseEngine(private val activity: MainActivity, messenger: BinaryMesseng
         }, { error ->
             notice("Extension ${ext.id} désactivée : son accès à StrasseVault n'a pas pu être restreint (${error.message}).")
             controller.disable(ext, WebExtensionController.EnableSource.USER).done({ disabled ->
-                val safe = disabled ?: ext
-                setupExtension(safe)
-                onReady(safe)
+                if (disabled != null) {
+                    setupExtension(disabled)
+                    onReady(disabled)
+                } else {
+                    controller.uninstall(ext).done({
+                        notice("Extension ${ext.id} supprimée : GeckoView n'a pas confirmé sa désactivation.")
+                    }, { uninstallError ->
+                        notice("Extension ${ext.id} bloquée : désactivation et désinstallation impossibles (${uninstallError.message}).")
+                    })
+                }
             }, { disableError ->
-                notice("Impossible de désactiver l'extension ${ext.id} : ${disableError.message}")
-                onReady(ext)
+                controller.uninstall(ext).done({
+                    notice("Extension ${ext.id} supprimée après échec de désactivation (${disableError.message}).")
+                }, { uninstallError ->
+                    notice("Extension ${ext.id} bloquée : désactivation et désinstallation impossibles (${uninstallError.message}).")
+                })
             })
         })
     }
