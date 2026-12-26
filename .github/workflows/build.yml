@@ -178,7 +178,7 @@ jobs:
       - name: Build universal release APK
         run: flutter build apk --release
 
-      - name: Verify single universal APK
+      - name: Name and verify universal APK
         shell: bash
         run: |
           APK_DIR="build/app/outputs/flutter-apk"
@@ -188,14 +188,15 @@ jobs:
             find "$APK_DIR" -maxdepth 1 -type f -name '*.apk' -print
             exit 1
           fi
-          test -f "$APK_DIR/app-release.apk"
-          echo "Universal APK verified: $APK_DIR/app-release.apk"
+          mv "$APK_DIR/app-release.apk" "$APK_DIR/StrasseBrowser-Android.apk"
+          test -s "$APK_DIR/StrasseBrowser-Android.apk"
+          echo "Universal APK verified: $APK_DIR/StrasseBrowser-Android.apk"
 
       - name: Upload universal APK
         uses: actions/upload-artifact@v4
         with:
-          name: StrasseBrowser-Android-APK
-          path: build/app/outputs/flutter-apk/app-release.apk
+          name: StrasseBrowser-Android
+          path: build/app/outputs/flutter-apk/StrasseBrowser-Android.apk
           if-no-files-found: error
           retention-days: 14
 
@@ -281,9 +282,9 @@ jobs:
             $iscc = (Get-ChildItem "$env:ProgramFiles(x86)" -Filter ISCC.exe -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1).FullName
           }
           if (!$iscc) { throw "Inno Setup compiler (ISCC.exe) was not installed." }
-          & $iscc "/Obuild/windows/installer" "/FStrasseBrowser-Setup-1.0.2" "installer/windows/StrasseBrowser.iss"
+          & $iscc "/Obuild/windows/installer" "/FStrasseBrowser-Windows-Setup" "installer/windows/StrasseBrowser.iss"
           if ($LASTEXITCODE -ne 0) { throw "Inno Setup failed with exit code $LASTEXITCODE." }
-          if (!(Test-Path "build/windows/installer/StrasseBrowser-Setup-1.0.2.exe")) {
+          if (!(Test-Path "build/windows/installer/StrasseBrowser-Windows-Setup.exe")) {
             throw "The StrasseBrowser Setup installer was not generated."
           }
 
@@ -298,8 +299,8 @@ jobs:
       - name: Upload Windows installer
         uses: actions/upload-artifact@v4
         with:
-          name: StrasseBrowser-Windows-Installer
-          path: build/windows/installer/StrasseBrowser-Setup-1.0.2.exe
+          name: StrasseBrowser-Windows-Setup
+          path: build/windows/installer/StrasseBrowser-Windows-Setup.exe
           if-no-files-found: error
           retention-days: 30
 
@@ -373,13 +374,13 @@ jobs:
           mkdir -p "$IPA_DIR/Payload"
           ditto "$APP_PATH" "$IPA_DIR/Payload/Runner.app"
           cd "$IPA_DIR"
-          /usr/bin/zip -qry StrasseBrowser-unsigned.ipa Payload
-          test -s StrasseBrowser-unsigned.ipa
+          /usr/bin/zip -qry StrasseBrowser-iOS.ipa Payload
+          test -s StrasseBrowser-iOS.ipa
 
       - name: Upload unsigned IPA
         uses: actions/upload-artifact@v4
         with:
-          name: StrasseBrowser-iOS-Unsigned-IPA
-          path: build/ios/ipa/StrasseBrowser-unsigned.ipa
+          name: StrasseBrowser-iOS
+          path: build/ios/ipa/StrasseBrowser-iOS.ipa
           if-no-files-found: error
           retention-days: 14
