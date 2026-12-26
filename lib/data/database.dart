@@ -251,8 +251,44 @@ class AppDatabase extends _$AppDatabase {
         name.startsWith('pyramid.db-')) {
       return true;
     }
-    return RegExp(r'^pyramid_.+\.db(?:[.-].*)?
+    if (!name.startsWith('pyramid_')) return false;
+    final extension = name.indexOf('.db');
+    if (extension <= 'pyramid_'.length) return false;
+    if (extension + 3 == name.length) return true;
+    final suffix = name[extension + 3];
+    return suffix == '.' || suffix == '-';
+  }
 
+  static Future<bool> hasAnyLegacyDatabase() async {
+    final dir = await getApplicationSupportDirectory();
+    if (!await dir.exists()) return false;
+    await for (final entity in dir.list(followLinks: false)) {
+      if (entity is File && isLegacyDatabaseFileName(entity.path)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  static Future<bool> hasLegacyDatabase({String profile = 'default'}) async {
+    final dir = await getApplicationSupportDirectory();
+    final file = File(p.join(dir.path, profile == 'default' ? 'pyramid.db' : 'pyramid_$profile.db'));
+    final candidates = [
+      file,
+      File('${file.path}.pvlt'),
+      File('${file.path}.pvlt.bak'),
+      File('${file.path}.pvlt.tmp'),
+      File('${file.path}.plaintext-migration'),
+      File('${file.path}.sqlcipher-new'),
+      File('${file.path}-wal'),
+      File('${file.path}-shm'),
+      File('${file.path}-journal'),
+    ];
+    for (final candidate in candidates) {
+      if (await candidate.exists()) return true;
+    }
+    return false;
+  }
   static Future<AppDatabase> openLegacyWithKey(Uint8List key, {String profile = 'default'}) async {
     final dir = await getApplicationSupportDirectory();
     await dir.create(recursive: true);
