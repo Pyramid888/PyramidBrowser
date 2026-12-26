@@ -7,6 +7,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:window_manager/window_manager.dart';
 import 'core/theme.dart';
+import 'data/strasse_vault.dart';
 import 'core/utils.dart';
 import 'services/i18n.dart';
 import 'state/browser_notifier.dart';
@@ -216,7 +217,7 @@ class _ReadyAppState extends ConsumerState<_ReadyApp> with WidgetsBindingObserve
 
   Future<void> _closeWindowsApp() async {
     try {
-      if (AppServices.ready && AppServices.instance.vaultUnlocked) {
+      if (AppServices.ready) {
         appNavigatorKey.currentState?.popUntil((route) => route.isFirst);
         await ref.read(browserProvider.notifier).lockSecretTabs();
       }
@@ -233,7 +234,7 @@ class _ReadyAppState extends ConsumerState<_ReadyApp> with WidgetsBindingObserve
   }
 
   Future<void> _lockForBackground({bool keepHidden = false}) async {
-    if (_locking || _closing || !mounted || !AppServices.instance.vaultUnlocked) {
+    if (_locking || _closing || !mounted || !AppServices.ready) {
       if (!keepHidden && mounted) setState(() => _sensitiveUiHidden = false);
       return;
     }
@@ -304,7 +305,7 @@ class _ReadyAppState extends ConsumerState<_ReadyApp> with WidgetsBindingObserve
     if (state == AppLifecycleState.inactive ||
         state == AppLifecycleState.hidden ||
         state == AppLifecycleState.paused) {
-      if (AppServices.instance.vaultUnlocked && mounted && !_sensitiveUiHidden) {
+      if ((AppServices.instance.vaultUnlocked || StrasseVault.isUnlocked) && mounted && !_sensitiveUiHidden) {
         setState(() => _sensitiveUiHidden = true);
       }
     }

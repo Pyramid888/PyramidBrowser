@@ -128,12 +128,16 @@ class StrasseVault {
     final temporary = File(file.path + '.tmp');
 
     if (await backup.exists()) {
-      final mainIsValid = await _isReadableVaultDocument(file);
-      if (!mainIsValid) {
+      final mainIsReadable = await _isReadableVaultDocument(file);
+      if (!mainIsReadable) {
+        final backupIsReadable = await _isReadableVaultDocument(backup);
+        if (!backupIsReadable) {
+          throw const StrasseVaultException(
+            'Le coffre principal et sa sauvegarde sont illisibles. Les fichiers de récupération ont été conservés.',
+          );
+        }
         if (await file.exists()) await file.delete();
         await backup.rename(file.path);
-      } else {
-        await backup.delete();
       }
     } else if (!await file.exists() && await temporary.exists()) {
       // A temporary document is never promoted without its completed rename.
@@ -165,36 +169,70 @@ class StrasseVault {
 
   static Future<void> _writeVaultDocument(
     File file,
-    Map<String, Object> document,
-  ) async {
+    Map<String, Object> document, {
+    required String passphrase,
+    required Uint8List deviceSecret,
+    required List<int> masterKey,
+  }) async {
     final temporary = File(file.path + '.tmp');
     final backup = File(file.path + '.bak');
 
-    if (await temporary.exists()) await temporary.delete();
-    await temporary.create(recursive: true);
-    await protectPath(temporary.path);
-    await temporary.writeAsString(jsonEncode(document), flush: true);
-
-    // Vérifie au minimum que le document temporaire est entièrement relisible
-    // avant de remplacer la seule copie valide du coffre.
-    final verify = jsonDecode(await temporary.readAsString());
-    if (verify is! Map<String, dynamic> ||
-        verify['format'] != 'PyramidVault' ||
-        verify['version'] != _formatVersion) {
-      await temporary.delete();
-      throw const StrasseVaultException('Écriture du coffre incomplète.');
-    }
-
-    if (await backup.exists()) await backup.delete();
-    if (await file.exists()) await file.rename(backup.path);
-
     try {
-      await temporary.rename(file.path);
-      await protectPath(file.path);
+      if (await temporary.exists()) await temporary.delete();
+      await temporary.create(recursive: true);
+      await protectPath(temporary.path);
+      await temporary.writeAsString(jsonEncode(document), flush: true);
+
+      final dynamic decoded = jsonDecode(await temporary.readAsString());
+      if (decoded is! Map<String, dynamic> ||
+          decoded['format'] != VaultEnvelopeCodec.formatName ||
+          decoded['version'] != _formatVersion) {
+        throw const StrasseVaultException('Écriture du coffre incomplète.');
+      }
+
+      final verified = await VaultEnvelopeCodec(
+        memoryKiB: _memoryKiB,
+        iterations: _iterations,
+        parallelism: _parallelism,
+      ).unwrapMasterKey(
+        decoded,
+        passphrase,
+        deviceSecret: deviceSecret,
+      );
+      try {
+        if (!_constantTimeEquals(verified.masterKey, masterKey)) {
+          throw const StrasseVaultException(
+            'La vérification cryptographique du nouveau coffre a échoué.',
+          );
+        }
+      } finally {
+        verified.masterKey.fillRange(0, verified.masterKey.length, 0);
+      }
+
       if (await backup.exists()) await backup.delete();
+      if (await file.exists()) await file.rename(backup.path);
+
+      try {
+        await temporary.rename(file.path);
+        await protectPath(file.path);
+      } catch (_) {
+        if (await file.exists()) await file.delete();
+        if (await backup.exists()) await backup.rename(file.path);
+        rethrow;
+      }
+
+      try {
+        if (await backup.exists()) await backup.delete();
+      } catch (_) {
+        // The authenticated primary file is already committed. Keep the backup
+        // for the next successful unlock if cleanup cannot be completed.
+      }
     } catch (_) {
-      if (await file.exists()) await file.delete();
-      if (await backup.exists()) await backup.rename(file.path);
+      if (await temporary.exists()) {
+        try {
+          await temporary.delete();
+        } catch (_) {}
+      }
       rethrow;
     }
   }
@@ -288,7 +326,13 @@ class StrasseVault {
         passphrase,
         deviceSecret,
       );
-      await _writeVaultDocument(file, document);
+      await _writeVaultDocument(
+        file,
+        document,
+        passphrase: passphrase,
+        deviceSecret: deviceSecret,
+        masterKey: masterKey,
+      );
 
       // La copie historique n'est supprimée qu'après la validation du nouveau
       // document. Le secret de périphérique reste dans le coffre natif.
@@ -377,14 +421,34 @@ class StrasseVault {
 
       if (openedVersion == 1) {
         deviceSecret = await KeyVault.readOrCreateVaultDeviceSecret(useBiometrics: useBiometrics);
-        final migratedDocument = await _wrapMasterKeyDocument(
-          Uint8List.fromList(clear),
-          passphrase,
-          deviceSecret,
-        );
-        await _writeVaultDocument(file, migratedDocument);
+        final migratedMasterKey = Uint8List.fromList(clear);
+        try {
+          final migratedDocument = await _wrapMasterKeyDocument(
+            migratedMasterKey,
+            passphrase,
+            deviceSecret,
+          );
+          await _writeVaultDocument(
+            file,
+            migratedDocument,
+            passphrase: passphrase,
+            deviceSecret: deviceSecret,
+            masterKey: migratedMasterKey,
+          );
+        } finally {
+          migratedMasterKey.fillRange(0, migratedMasterKey.length, 0);
+        }
       }
 
+      if (_lockEpoch != generation) {
+        throw const StrasseVaultException('Le déverrouillage a été interrompu par un verrouillage.');
+      }
+      final backup = File(file.path + '.bak');
+      try {
+        if (await backup.exists()) await backup.delete();
+      } catch (_) {
+        // A failed cleanup must not invalidate an authenticated unlock.
+      }
       if (_lockEpoch != generation) {
         throw const StrasseVaultException('Le déverrouillage a été interrompu par un verrouillage.');
       }
@@ -575,7 +639,13 @@ class StrasseVault {
       if (_lockEpoch != generation) {
         throw const StrasseVaultException('Le changement de phrase secrète a été interrompu par un verrouillage.');
       }
-      await _writeVaultDocument(file, document);
+      await _writeVaultDocument(
+        file,
+        document,
+        passphrase: newPassphrase,
+        deviceSecret: deviceSecret!,
+        masterKey: currentKey,
+      );
     } finally {
       currentKey.fillRange(0, currentKey.length, 0);
       deviceSecret?.fillRange(0, deviceSecret.length, 0);
@@ -591,6 +661,12 @@ class StrasseVault {
     }
     return difference == 0;
   }
+
+  static void cancelPendingUnlock() {
+    _lockEpoch++;
+  }
+
+  static Future<void> waitForPendingOperations() => _operationTail;
 
   static Future<void> lock() async {
     _lockEpoch++;

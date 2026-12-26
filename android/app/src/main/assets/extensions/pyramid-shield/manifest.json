@@ -1,5 +1,6 @@
 {
   "manifest_version": 2,
+  "incognito": "spanning",
   "name": "Strasse Shield",
   "version": "1.0.0",
   "description": "Bloqueur de publicit\u00e9s et de traqueurs (EasyList / EasyPrivacy) de StrasseBrowser.",

@@ -660,6 +660,8 @@ class AppServices {
 
   Future<void> _performVaultLock() async {
     _vaultEpoch++;
+    StrasseVault.cancelPendingUnlock();
+    await StrasseVault.waitForPendingOperations();
     final opening = _vaultOpening;
     if (opening != null) {
       // Keep the root key available until an in-flight open has either published

@@ -41,14 +41,21 @@ void main() {
       deviceSecret: deviceSecret,
     );
 
-    await expectLater(
-      codec.unwrapMasterKey(
-        Map<String, dynamic>.from(document),
-        'incorrect horse battery staple',
-        deviceSecret: deviceSecret,
-      ),
-      throwsA(anything),
-    );
+    final originalDocument = jsonEncode(document);
+    for (final incorrectPhrase in [
+      'incorrect horse battery staple',
+      'correct horse battery staplé',
+    ]) {
+      await expectLater(
+        codec.unwrapMasterKey(
+          Map<String, dynamic>.from(document),
+          incorrectPhrase,
+          deviceSecret: deviceSecret,
+        ),
+        throwsA(anything),
+      );
+      expect(jsonEncode(document), originalDocument);
+    }
 
     final opened = await codec.unwrapMasterKey(
       Map<String, dynamic>.from(document),
@@ -177,6 +184,34 @@ void main() {
 
     opened.masterKey.fillRange(0, opened.masterKey.length, 0);
     check.masterKey.fillRange(0, check.masterKey.length, 0);
+  });
+
+  
+  test('Unicode passphrases remain stable across concurrent Isolate derivations', () async {
+    const phrase = 'Pāsswörd sécurisé 🔐 café';
+    final document = await codec.wrapMasterKey(
+      masterKey,
+      phrase,
+      deviceSecret: deviceSecret,
+    );
+    final snapshot = jsonEncode(document);
+    final opened = await Future.wait(
+      List<Future<UnwrappedVaultEnvelope>>.generate(
+        3,
+        (_) => codec.unwrapMasterKey(
+          Map<String, dynamic>.from(document),
+          phrase,
+          deviceSecret: deviceSecret,
+        ),
+      ),
+    );
+
+    for (final result in opened) {
+      expect(result.masterKey, masterKey);
+      expect(result.version, 2);
+      result.masterKey.fillRange(0, result.masterKey.length, 0);
+    }
+    expect(jsonEncode(document), snapshot);
   });
 
 }

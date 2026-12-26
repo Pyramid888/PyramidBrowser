@@ -524,8 +524,8 @@ class WebView2WindowsEngine implements BrowserEngineController {
 
   static const String _isolationScriptGroupName = 'strasse-browser-isolation';
 
-  List<UserScript> _initialUserScripts() {
-    if (_config?.isolationMode != true) return const <UserScript>[];
+  List<UserScript> _initialUserScripts(_WebView2Tab tab) {
+    if (_config?.isolationMode != true && !tab.secret) return const <UserScript>[];
     return <UserScript>[
       UserScript(
         groupName: _isolationScriptGroupName,
@@ -542,7 +542,8 @@ class WebView2WindowsEngine implements BrowserEngineController {
     if (config == null) return;
     try {
       await c.removeUserScriptsByGroupName(groupName: _isolationScriptGroupName);
-      if (config.isolationMode) {
+      final isolated = config.isolationMode || tab.secret;
+      if (isolated) {
         await c.addUserScript(
           userScript: UserScript(
             groupName: _isolationScriptGroupName,
@@ -660,7 +661,7 @@ class WebView2WindowsEngine implements BrowserEngineController {
     final host = uri.host.toLowerCase();
     final isLocalDestination = isPrivateNetworkHost(host);
     final extension = p.extension(uri.path).toLowerCase();
-    final isIsolationFont = _config?.isolationMode == true &&
+    final isIsolationFont = (_config?.isolationMode == true || tab.secret) &&
         const {'.woff', '.woff2', '.ttf', '.otf', '.eot'}.contains(extension);
     final isPrivacyHost = _privacyBlockedHosts.any((domain) => host == domain || host.endsWith('.$domain'));
     final rules = _config?.adblock == true ? _config?.rules : null;
@@ -703,7 +704,13 @@ class WebView2WindowsEngine implements BrowserEngineController {
     return isPrivateNetworkHost(host) || _privacyBlockedHosts.any((domain) => host == domain || host.endsWith('.$domain'));
   }
 
-  Future<PermissionResponse> _permissionResponse(PermissionRequest request) async {
+  Future<PermissionResponse> _permissionResponse(_WebView2Tab tab, PermissionRequest request) async {
+    if (tab.secret || _config?.isolationMode == true) {
+      return PermissionResponse(
+        resources: request.resources,
+        action: PermissionResponseAction.DENY,
+      );
+    }
     final host = Uri.tryParse(request.origin.toString())?.host.toLowerCase() ?? '';
     final resources = request.resources;
     final canGrant = resources.isNotEmpty && resources.every((resource) {
@@ -769,7 +776,7 @@ class _WebView2TabView extends StatelessWidget {
       webViewEnvironment: tab.environment,
       keepAlive: tab.keepAlive,
       initialUrlRequest: tab.url.isEmpty ? null : URLRequest(url: WebUri(tab.url)),
-      initialUserScripts: UnmodifiableListView<UserScript>(engine._initialUserScripts()),
+      initialUserScripts: UnmodifiableListView<UserScript>(engine._initialUserScripts(tab)),
       initialSettings: InAppWebViewSettings(
         javaScriptEnabled: true,
         isInspectable: false,
@@ -802,7 +809,7 @@ class _WebView2TabView extends StatelessWidget {
           unawaited(engine._refreshTab(tab));
         }
       },
-      onPermissionRequest: (controller, request) => engine._permissionResponse(request),
+      onPermissionRequest: (controller, request) => engine._permissionResponse(tab, request),
       shouldInterceptRequest: (controller, request) async => engine._intercept(tab, request),
       shouldOverrideUrlLoading: (controller, action) async {
         final requestedUrl = action.request.url;

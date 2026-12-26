@@ -73,7 +73,7 @@ La compatibilité dépend du moteur web utilisé :
 
 Sur les versions antérieures à iOS 17, les conteneurs secondaires utilisent un stockage temporaire isolé : WKWebView ne permet pas d'y créer plusieurs profils persistants indépendants.
 
-Les extensions sont limitées à l'espace standard. Elles ne sont pas injectées dans les onglets StrasseVault ; leur gestion est bloquée pendant qu'un espace privé est ouvert. Sur Windows, WebView2 ne fournit pas les éléments d'interface d'un navigateur complet pour les boutons et fenêtres contextuelles d'extensions.
+Les extensions tierces sont limitées à l'espace standard. Elles ne sont pas injectées dans les onglets StrasseVault ; leur gestion est bloquée pendant qu'un espace privé est ouvert. Le filtre de sécurité intégré reste actif dans le coffre. Sur Windows, WebView2 ne fournit pas les éléments d'interface d'un navigateur complet pour les boutons et fenêtres contextuelles d'extensions.
 
 ## Utilisation
 

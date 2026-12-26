@@ -372,6 +372,7 @@ final class WebTab: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMessag
         let host = origin.host
         let wantsCam = type == .camera || type == .cameraAndMicrophone
         let wantsMic = type == .microphone || type == .cameraAndMicrophone
+        if secret { decisionHandler(.deny); return }
         let cam = wantsCam ? StrasseWebkitPlugin.shared?.perm(host, "camera") : "allow"
         let mic = wantsMic ? StrasseWebkitPlugin.shared?.perm(host, "microphone") : "allow"
         if cam == "deny" || mic == "deny" { decisionHandler(.deny); return }
@@ -608,14 +609,28 @@ public class StrasseWebkitPlugin: NSObject, FlutterPlugin, FlutterStreamHandler 
             let tab = WebTab(id: id, secret: a["secret"] as? Bool ?? false, desktop: a["desktop"] as? Bool ?? false, container: a["container"] as? String ?? "", plugin: self)
             tabs[id] = tab
             installUserContent(tab)
-            if let u = a["url"] as? String, !u.isEmpty, let url = URL(string: u) { tab.webView.load(URLRequest(url: url)) }
+            if tab.secret {
+                compileShield {
+                    self.rebuildAll()
+                    if let u = a["url"] as? String, !u.isEmpty, let url = URL(string: u) {
+                        tab.webView.load(URLRequest(url: url))
+                    }
+                }
+            } else if let u = a["url"] as? String, !u.isEmpty, let url = URL(string: u) {
+                tab.webView.load(URLRequest(url: url))
+            }
             result(nil)
         case "closeTab":
+            var closedSecretTab = false
             if let tab = tabs.removeValue(forKey: id) {
+                closedSecretTab = tab.secret
                 tab.webView.stopLoading()
                 tab.webView.navigationDelegate = nil
                 tab.webView.uiDelegate = nil
                 tab.webView.removeFromSuperview()
+            }
+            if closedSecretTab {
+                compileShield { self.rebuildAll() }
             }
             result(nil)
         case "selectTab":
@@ -657,6 +672,9 @@ public class StrasseWebkitPlugin: NSObject, FlutterPlugin, FlutterStreamHandler 
                         tab.webView.uiDelegate = nil
                         tab.webView.removeFromSuperview()
                     }
+                }
+                if !secretIds.isEmpty {
+                    compileShield { self.rebuildAll() }
                 }
                 result(nil)
                 return
@@ -808,7 +826,7 @@ public class StrasseWebkitPlugin: NSObject, FlutterPlugin, FlutterStreamHandler 
             "action": ["type": "block"]
         ])
 
-        if cfg.isolationMode {
+        if cfg.isolationMode || tabs.values.contains(where: { $0.secret }) {
             rules.append([
                 "trigger": [
                     "url-filter": ".*",
@@ -880,6 +898,14 @@ public class StrasseWebkitPlugin: NSObject, FlutterPlugin, FlutterStreamHandler 
           if (name in window) Object.defineProperty(window, name, { configurable: false, value: undefined });
         }
       } catch (_) {}
+      try {
+        for (const name of ['geolocation','bluetooth','usb','serial','hid']) {
+          if (name in navigator) Object.defineProperty(navigator, name, { configurable: false, value: undefined });
+        }
+        if (navigator.getGamepads) {
+          Object.defineProperty(navigator, 'getGamepads', { configurable: false, value: () => [] });
+        }
+      } catch (_) {}
     })();
     """
 
@@ -890,7 +916,7 @@ public class StrasseWebkitPlugin: NSObject, FlutterPlugin, FlutterStreamHandler 
         if cfg.resistFingerprinting, !cfg.fingerprintScript.isEmpty {
             uc.addUserScript(WKUserScript(source: cfg.fingerprintScript, injectionTime: .atDocumentStart, forMainFrameOnly: false))
         }
-        if cfg.isolationMode {
+        if cfg.isolationMode || tab.secret {
             if #available(iOS 14.0, *) {
                 uc.addUserScript(
                     WKUserScript(

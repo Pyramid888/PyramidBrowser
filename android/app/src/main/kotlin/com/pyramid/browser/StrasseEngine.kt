@@ -80,6 +80,7 @@ class StrasseEngine(private val activity: MainActivity, messenger: BinaryMesseng
     private var shieldVersion: Long = 0
     private var darkScript: String = ""
     private var textScale: Double = 1.0
+    private var configuredIsolation: Boolean = false
     private val actions = HashMap<String, WebExtension.Action>()
     private val pendingPopup = HashMap<String, MethodChannel.Result>()
     val popupSessions = HashMap<String, GeckoSession>()
@@ -297,7 +298,7 @@ class StrasseEngine(private val activity: MainActivity, messenger: BinaryMesseng
         applyConfig(cfg)
         rt.webExtensionController.installBuiltIn("resource://android/assets/extensions/pyramid-shield/").done({ ext ->
             ext?.let { installed ->
-                enforceStandardOnly(installed) { safe ->
+                enforceStandardOnly(installed, allowInPrivate = true) { safe ->
                     safe.setMessageDelegate(shieldDelegate, "pyramidShield")
                     toolsExt = safe
                     tabs.values.forEach { t -> bindTools(t) }
@@ -334,16 +335,8 @@ class StrasseEngine(private val activity: MainActivity, messenger: BinaryMesseng
         )
         rt.settings.setRemoteDebuggingEnabled(((activity.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) && (cfg["remoteDebugging"] as? Boolean ?: false))
         GeckoPreferenceController.setGeckoPref("privacy.resistFingerprinting", rfp, GeckoPreferenceController.PREF_BRANCH_USER)
-        val isolated = cfg["isolationMode"] as? Boolean ?: false
-        GeckoPreferenceController.setGeckoPref("javascript.options.baselinejit", !isolated, GeckoPreferenceController.PREF_BRANCH_USER)
-        GeckoPreferenceController.setGeckoPref("javascript.options.ion", !isolated, GeckoPreferenceController.PREF_BRANCH_USER)
-        GeckoPreferenceController.setGeckoPref("webgl.disabled", isolated, GeckoPreferenceController.PREF_BRANCH_USER)
-        GeckoPreferenceController.setGeckoPref("media.peerconnection.enabled", !isolated, GeckoPreferenceController.PREF_BRANCH_USER)
-        GeckoPreferenceController.setGeckoPref("device.sensors.enabled", !isolated, GeckoPreferenceController.PREF_BRANCH_USER)
-        GeckoPreferenceController.setGeckoPref("privacy.firstparty.isolate", true, GeckoPreferenceController.PREF_BRANCH_USER)
-        GeckoPreferenceController.setGeckoPref("privacy.partition.network_state", true, GeckoPreferenceController.PREF_BRANCH_USER)
-        GeckoPreferenceController.setGeckoPref("browser.display.use_document_fonts", !isolated, GeckoPreferenceController.PREF_BRANCH_USER)
-        GeckoPreferenceController.setGeckoPref("dom.gamepad.enabled", !isolated, GeckoPreferenceController.PREF_BRANCH_USER)
+        configuredIsolation = cfg["isolationMode"] as? Boolean ?: false
+        updateIsolationPreferences()
         GeckoPreferenceController.setGeckoPref("toolkit.telemetry.enabled", false, GeckoPreferenceController.PREF_BRANCH_USER)
         GeckoPreferenceController.setGeckoPref("toolkit.telemetry.unified", false, GeckoPreferenceController.PREF_BRANCH_USER)
         GeckoPreferenceController.setGeckoPref("toolkit.telemetry.archive.enabled", false, GeckoPreferenceController.PREF_BRANCH_USER)
@@ -353,6 +346,20 @@ class StrasseEngine(private val activity: MainActivity, messenger: BinaryMesseng
         GeckoPreferenceController.setGeckoPref("app.normandy.enabled", false, GeckoPreferenceController.PREF_BRANCH_USER)
         GeckoPreferenceController.setGeckoPref("toolkit.crashreporter.enabled", false, GeckoPreferenceController.PREF_BRANCH_USER)
         GeckoPreferenceController.setGeckoPref("browser.crashReports.unsubmittedCheck.autoSubmit2", false, GeckoPreferenceController.PREF_BRANCH_USER)
+    }
+
+    @OptIn(ExperimentalGeckoViewApi::class)
+    private fun updateIsolationPreferences() {
+        val isolated = configuredIsolation || tabs.values.any { it.secret }
+        GeckoPreferenceController.setGeckoPref("javascript.options.baselinejit", !isolated, GeckoPreferenceController.PREF_BRANCH_USER)
+        GeckoPreferenceController.setGeckoPref("javascript.options.ion", !isolated, GeckoPreferenceController.PREF_BRANCH_USER)
+        GeckoPreferenceController.setGeckoPref("webgl.disabled", isolated, GeckoPreferenceController.PREF_BRANCH_USER)
+        GeckoPreferenceController.setGeckoPref("media.peerconnection.enabled", !isolated, GeckoPreferenceController.PREF_BRANCH_USER)
+        GeckoPreferenceController.setGeckoPref("device.sensors.enabled", !isolated, GeckoPreferenceController.PREF_BRANCH_USER)
+        GeckoPreferenceController.setGeckoPref("privacy.firstparty.isolate", true, GeckoPreferenceController.PREF_BRANCH_USER)
+        GeckoPreferenceController.setGeckoPref("privacy.partition.network_state", true, GeckoPreferenceController.PREF_BRANCH_USER)
+        GeckoPreferenceController.setGeckoPref("browser.display.use_document_fonts", !isolated, GeckoPreferenceController.PREF_BRANCH_USER)
+        GeckoPreferenceController.setGeckoPref("dom.gamepad.enabled", !isolated, GeckoPreferenceController.PREF_BRANCH_USER)
     }
 
     private fun applyZoom(t: TabHolder) {
@@ -367,7 +374,6 @@ class StrasseEngine(private val activity: MainActivity, messenger: BinaryMesseng
             .userAgentMode(if (desktop) GeckoSessionSettings.USER_AGENT_MODE_DESKTOP else GeckoSessionSettings.USER_AGENT_MODE_MOBILE)
             .viewportMode(if (desktop) GeckoSessionSettings.VIEWPORT_MODE_DESKTOP else GeckoSessionSettings.VIEWPORT_MODE_MOBILE)
         if (container.isNotEmpty()) sb.contextId(container)
-        if (secret) rt.webExtensionController.disableExtensionProcessSpawning()
         val session = GeckoSession(sb.build())
         val holder = TabHolder(id, session, secret)
         holder.desktop = desktop
@@ -375,6 +381,7 @@ class StrasseEngine(private val activity: MainActivity, messenger: BinaryMesseng
         session.open(rt)
         bindTools(holder)
         tabs[id] = holder
+        updateIsolationPreferences()
         if (url.isNotEmpty()) session.loadUri(url)
     }
 
@@ -389,9 +396,7 @@ class StrasseEngine(private val activity: MainActivity, messenger: BinaryMesseng
             t.session.close()
         }
         if (selectedId == id) selectedId = null
-        if (t.secret && tabs.values.none { it.secret }) {
-            runtime?.webExtensionController?.enableExtensionProcessSpawning()
-        }
+        if (t.secret) updateIsolationPreferences()
     }
 
     fun attachView(id: String, view: GeckoView) {
@@ -864,11 +869,15 @@ class StrasseEngine(private val activity: MainActivity, messenger: BinaryMesseng
 
         s.permissionDelegate = object : GeckoSession.PermissionDelegate {
             override fun onAndroidPermissionsRequest(session: GeckoSession, permissions: Array<out String>?, callback: GeckoSession.PermissionDelegate.Callback) {
+                if (t.secret) { callback.reject(); return }
                 val perms = permissions?.map { it }?.toTypedArray() ?: emptyArray()
                 activity.requestPermissions(perms) { ok -> if (ok) callback.grant() else callback.reject() }
             }
 
             override fun onContentPermissionRequest(session: GeckoSession, perm: GeckoSession.PermissionDelegate.ContentPermission): GeckoResult<Int>? {
+                if (t.secret) {
+                    return GeckoResult.fromValue(GeckoSession.PermissionDelegate.ContentPermission.VALUE_DENY)
+                }
                 if (perm.permission == GeckoSession.PermissionDelegate.PERMISSION_AUTOPLAY_AUDIBLE ||
                     perm.permission == GeckoSession.PermissionDelegate.PERMISSION_AUTOPLAY_INAUDIBLE) {
                     return GeckoResult.fromValue(GeckoSession.PermissionDelegate.ContentPermission.VALUE_DENY)
@@ -902,6 +911,7 @@ class StrasseEngine(private val activity: MainActivity, messenger: BinaryMesseng
                 audio: Array<out GeckoSession.PermissionDelegate.MediaSource>?,
                 callback: GeckoSession.PermissionDelegate.MediaCallback
             ) {
+                if (t.secret) { callback.reject(); return }
                 val h = hostOf(uri)
                 val needVideo = video != null && video.isNotEmpty()
                 val needAudio = audio != null && audio.isNotEmpty()
@@ -943,13 +953,17 @@ class StrasseEngine(private val activity: MainActivity, messenger: BinaryMesseng
     }
 
     // ------------------------------------------------------------------------------ extensions WebExtensions (.xpi)
-    private fun enforceStandardOnly(ext: WebExtension, onReady: (WebExtension) -> Unit = {}) {
+    private fun enforceStandardOnly(
+        ext: WebExtension,
+        allowInPrivate: Boolean = false,
+        onReady: (WebExtension) -> Unit = {}
+    ) {
         val controller = runtime?.webExtensionController
         if (controller == null) {
             notice("Extension ${ext.id} refusée : le contrôleur GeckoView n'est pas disponible.")
             return
         }
-        controller.setAllowedInPrivateBrowsing(ext, false).done({ secured ->
+        controller.setAllowedInPrivateBrowsing(ext, allowInPrivate).done({ secured ->
             val safe = secured ?: ext
             setupExtension(safe)
             onReady(safe)
