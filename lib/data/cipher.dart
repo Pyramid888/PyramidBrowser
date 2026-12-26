@@ -222,6 +222,10 @@ class KeyVault {
       return;
     }
     await _storage.write(key: _vaultQuickUnlockKeyName, value: encoded);
+    final check = await _storage.read(key: _vaultQuickUnlockKeyName);
+    if (check != encoded) {
+      throw StateError('La clé Windows Hello StrasseVault n’a pas pu être vérifiée.');
+    }
   }
 
   static Future<Uint8List?> readVaultQuickUnlockKey({

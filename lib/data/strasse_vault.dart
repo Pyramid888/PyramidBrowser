@@ -221,19 +221,30 @@ class StrasseVault {
       KeyVault.biometricUnlockEnabled();
 
   static Future<void> setBiometricUnlockEnabled(bool enabled) async {
-    if (enabled && !await canUseBiometrics()) {
+    if (!enabled) {
+      // Disable the flag first so a stale key can never be used after a failed delete.
+      await KeyVault.setBiometricUnlockEnabled(false);
+      await KeyVault.deleteVaultQuickUnlockKey();
+      return;
+    }
+
+    if (!await canUseBiometrics()) {
       throw const StrasseVaultException('Aucune authentification biométrique ou Windows Hello disponible.');
     }
-    await KeyVault.setBiometricUnlockEnabled(enabled);
-    if (enabled && isUnlocked) {
-      final key = requireMasterKey();
-      try {
-        await KeyVault.storeVaultQuickUnlockKey(key);
-      } finally {
-        key.fillRange(0, key.length, 0);
-      }
-    } else if (!enabled) {
+    if (!isUnlocked) {
+      throw const StrasseVaultException('Déverrouillez StrasseVault avant d’activer le déverrouillage biométrique.');
+    }
+
+    final key = requireMasterKey();
+    try {
+      await KeyVault.storeVaultQuickUnlockKey(key);
+      await KeyVault.setBiometricUnlockEnabled(true);
+    } catch (_) {
+      await KeyVault.setBiometricUnlockEnabled(false);
       await KeyVault.deleteVaultQuickUnlockKey();
+      rethrow;
+    } finally {
+      key.fillRange(0, key.length, 0);
     }
   }
 
@@ -489,26 +500,69 @@ class StrasseVault {
 
   static Future<void> _changePassphrase(String currentPassphrase, String newPassphrase) async {
     _validatePassphrase(newPassphrase);
-    if (!isUnlocked) await _unlock(currentPassphrase);
+    if (currentPassphrase.isEmpty) {
+      throw const StrasseVaultException('Saisissez la phrase secrète actuelle.');
+    }
+    if (!isUnlocked) {
+      throw const StrasseVaultException('Déverrouillez StrasseVault avant de modifier sa phrase secrète.');
+    }
 
     final generation = _lockEpoch;
     final file = await _file();
-    final currentKey = requireMasterKey();
-    final useBiometrics = await biometricUnlockEnabled();
-    var deviceSecret = await KeyVault.readVaultDeviceSecret();
-    if (deviceSecret == null && useBiometrics) {
-      deviceSecret = await KeyVault.readVaultDeviceSecret(useBiometrics: true);
-    }
-    if (deviceSecret == null) {
-      currentKey.fillRange(0, currentKey.length, 0);
-      throw const StrasseVaultException('Le secret système du coffre est absent.');
+    await _recoverVaultFileState(file);
+    if (!await file.exists()) {
+      throw const StrasseVaultException('Le coffre StrasseVault n’a pas encore été créé.');
     }
 
+    final currentKey = requireMasterKey();
+    Uint8List? deviceSecret;
+    Uint8List? verifiedKey;
     try {
+      final dynamic decoded = jsonDecode(await file.readAsString());
+      if (decoded is! Map<String, dynamic>) {
+        throw const FormatException('Document StrasseVault invalide.');
+      }
+      final version = decoded['version'];
+      if (version != 1 && version != _formatVersion) {
+        throw const FormatException('Version StrasseVault non prise en charge.');
+      }
+
+      if (version == 2) {
+        deviceSecret = await KeyVault.readVaultDeviceSecret();
+        if (deviceSecret == null) {
+          throw const StrasseVaultException('Le secret système du coffre est absent.');
+        }
+      }
+
+      // Validate the supplied current phrase against the stored envelope even
+      // when the vault is already unlocked. The active in-memory key alone is
+      // not proof that the phrase entered in this change request is correct.
+      final opened = await VaultEnvelopeCodec(
+        memoryKiB: _memoryKiB,
+        iterations: _iterations,
+        parallelism: _parallelism,
+      ).unwrapMasterKey(
+        decoded,
+        currentPassphrase,
+        deviceSecret: deviceSecret,
+      );
+      verifiedKey = opened.masterKey;
+      if (!_constantTimeEquals(verifiedKey, currentKey)) {
+        throw const StrasseVaultException('La phrase secrète actuelle est incorrecte.');
+      }
+
+      if (opened.version == 1) {
+        deviceSecret = await KeyVault.readOrCreateVaultDeviceSecret();
+      }
+
+      if (_lockEpoch != generation) {
+        throw const StrasseVaultException('Le changement de phrase secrète a été interrompu par un verrouillage.');
+      }
+
       final document = await _wrapMasterKeyDocument(
         currentKey,
         newPassphrase,
-        deviceSecret,
+        deviceSecret!,
       );
       if (_lockEpoch != generation) {
         throw const StrasseVaultException('Le changement de phrase secrète a été interrompu par un verrouillage.');
@@ -516,8 +570,18 @@ class StrasseVault {
       await _writeVaultDocument(file, document);
     } finally {
       currentKey.fillRange(0, currentKey.length, 0);
-      deviceSecret.fillRange(0, deviceSecret.length, 0);
+      deviceSecret?.fillRange(0, deviceSecret.length, 0);
+      verifiedKey?.fillRange(0, verifiedKey.length, 0);
     }
+  }
+
+  static bool _constantTimeEquals(List<int> first, List<int> second) {
+    if (first.length != second.length) return false;
+    var difference = 0;
+    for (var index = 0; index < first.length; index++) {
+      difference |= first[index] ^ second[index];
+    }
+    return difference == 0;
   }
 
   static Future<void> lock() async {
