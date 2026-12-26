@@ -94,7 +94,7 @@ class SettingsView extends ConsumerWidget {
       SwitchListTile(
         secondary: const Icon(Icons.shield_rounded),
         title: const Text('Mode Isolement'),
-        subtitle: const Text('Renforce les restrictions du moteur lorsqu’elles sont disponibles. Sur Android GeckoView : JIT, WebGL, WebRTC et fonctions de capteurs.'),
+        subtitle: const Text('Android désactive JIT, WebGL et WebRTC. iOS applique les protections de page disponibles. Sur Windows, les options moteur de démarrage prennent pleinement effet après redémarrage ; les protections de page sont immédiates.'),
         value: s.b('isolationMode', false),
         onChanged: (v) => sn.put('isolationMode', v),
       ),

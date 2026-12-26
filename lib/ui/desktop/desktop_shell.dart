@@ -736,7 +736,12 @@ class _NavBar extends ConsumerWidget {
               toast(ref, 'Le Mode Isolement reste actif dans StrasseVault.');
             } else {
               ref.read(settingsProvider.notifier).put('isolationMode', !isolationEnabled);
-              toast(ref, isolationEnabled ? 'Mode Isolement désactivé' : 'Mode Isolement activé');
+              toast(
+                ref,
+                isolationEnabled
+                    ? 'Mode Isolement désactivé. Les options moteur WebView2 seront réinitialisées au prochain démarrage.'
+                    : 'Mode Isolement activé. Les protections de page sont immédiates ; les options moteur WebView2 seront complètes au prochain démarrage.',
+              );
             }
           };
         case 'menu':
