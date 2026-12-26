@@ -196,7 +196,7 @@ class WebView2WindowsEngine implements BrowserEngineController {
       await profileDirectory.create(recursive: true);
     }
 
-    final environment = await _createEnvironment(profileDirectory.path);
+    final environment = await _createEnvironment(profileDirectory.path, isolationMode: _config?.isolationMode ?? false);
     _containerVaults[containerId] = vault;
     _containerEnvironments[containerId] = environment;
     return environment;
@@ -521,11 +521,36 @@ class WebView2WindowsEngine implements BrowserEngineController {
     await _refreshTab(tab);
   }
 
+  static const String _isolationScriptGroupName = 'strasse-browser-isolation';
+
+  List<UserScript> _initialUserScripts() {
+    if (_config?.isolationMode != true) return const <UserScript>[];
+    return <UserScript>[
+      UserScript(
+        groupName: _isolationScriptGroupName,
+        source: _isolationPageScript,
+        injectionTime: UserScriptInjectionTime.AT_DOCUMENT_START,
+        forMainFrameOnly: false,
+        allowedOriginRules: const {'*'},
+      ),
+    ];
+  }
+
   Future<void> _applyPageScripts(_WebView2Tab tab, InAppWebViewController c) async {
     final config = _config;
     if (config == null) return;
     try {
+      await c.removeUserScriptsByGroupName(groupName: _isolationScriptGroupName);
       if (config.isolationMode) {
+        await c.addUserScript(
+          userScript: UserScript(
+            groupName: _isolationScriptGroupName,
+            source: _isolationPageScript,
+            injectionTime: UserScriptInjectionTime.AT_DOCUMENT_START,
+            forMainFrameOnly: false,
+            allowedOriginRules: const {'*'},
+          ),
+        );
         await c.evaluateJavascript(source: _isolationPageScript);
       }
       if (config.fingerprintScript.isNotEmpty) await c.evaluateJavascript(source: config.fingerprintScript);
@@ -640,6 +665,18 @@ class WebView2WindowsEngine implements BrowserEngineController {
     final rules = _config?.adblock == true ? _config?.rules : null;
     final isRuleHost = rules?.domains.any((domain) => host == domain || host.endsWith('.$domain')) ?? false;
     final fullUrl = uri.toString().toLowerCase();
+    final extension = p.extension(uri.path).toLowerCase();
+    final isRemoteFont = const {'.woff', '.woff2', '.ttf', '.otf', '.eot'}.contains(extension);
+    if (_config?.isolationMode == true && isRemoteFont) {
+      return WebResourceResponse(
+        contentType: 'text/plain',
+        contentEncoding: 'utf-8',
+        data: Uint8List(0),
+        headers: const {'content-type': 'text/plain', 'cache-control': 'no-store'},
+        statusCode: 403,
+        reasonPhrase: 'Remote fonts blocked by StrasseBrowser isolation mode',
+      );
+    }
     final isRulePattern = rules?.patterns.any((pattern) => fullUrl.contains(pattern.toLowerCase())) ?? false;
     if (!isLocalDestination && !isIsolationFont && !isPrivacyHost && !isRuleHost && !isRulePattern) return null;
     if (_blockedNoticeHost != host) {
@@ -743,6 +780,7 @@ class _WebView2TabView extends StatelessWidget {
       webViewEnvironment: tab.environment,
       keepAlive: tab.keepAlive,
       initialUrlRequest: tab.url.isEmpty ? null : URLRequest(url: WebUri(tab.url)),
+      initialUserScripts: engine._initialUserScripts(),
       initialSettings: InAppWebViewSettings(
         javaScriptEnabled: true,
         isInspectable: false,
