@@ -13,10 +13,10 @@ NATIVE_FILE = Path("windows/webview_environment/webview_environment_channel_dele
 
 CPP_BRANCH = r"""
     else if (string_equals(methodName, "strasseExtensions")) {
-      const auto action = get_optional_fl_map_value<std::string>(*arguments, "action").value_or("");
-      const auto extensionPath = get_optional_fl_map_value<std::string>(*arguments, "path").value_or("");
-      const auto extensionId = get_optional_fl_map_value<std::string>(*arguments, "id").value_or("");
-      const auto enabled = get_optional_fl_map_value<bool>(*arguments, "enabled").value_or(false);
+      const auto action = get_optional_fl_map_value<std::string>(arguments, "action").value_or("");
+      const auto extensionPath = get_optional_fl_map_value<std::string>(arguments, "path").value_or("");
+      const auto extensionId = get_optional_fl_map_value<std::string>(arguments, "id").value_or("");
+      const auto enabled = get_optional_fl_map_value<bool>(arguments, "enabled").value_or(false);
 
       if (action != "list" && action != "add" && action != "setEnabled" && action != "remove") {
         result->Error("extensions", "Unknown WebView2 extension operation.", nullptr);
@@ -218,8 +218,8 @@ def patch_delegate(package_root: Path) -> None:
         raise FileNotFoundError(f"WebView2 extension channel source was not found: {target}")
 
     content = target.read_text(encoding="utf-8")
-    if "#include <wil/wrl.h>" not in content:
-        content = "#include <wil/wrl.h>\n" + content
+    if "#include <wrl.h>" not in content:
+        content = "#include <wrl.h>\n" + content
 
     if PATCH_MARKER not in content:
         marker = '    else if (string_equals(methodName, "getFailureReportFolderPath")) {'
