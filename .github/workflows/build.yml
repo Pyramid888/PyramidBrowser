@@ -122,6 +122,8 @@ jobs:
         run: flutter test test/strasse_vault_field_cipher_test.dart
       - name: Test StrasseVault envelope and unlock cycle
         run: flutter test test/strasse_vault_envelope_test.dart
+      - name: Test StrasseVault interrupted file recovery
+        run: flutter test test/strasse_vault_file_recovery_test.dart
 
       - name: Test private network destination filter
         run: flutter test test/network_guard_test.dart
