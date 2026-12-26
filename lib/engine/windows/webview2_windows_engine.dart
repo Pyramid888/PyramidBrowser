@@ -25,7 +25,10 @@ class WebView2WindowsEngine implements BrowserEngineController {
   final Map<String, WebViewEnvironment> _containerEnvironments = {};
   final Map<String, WebView2ProfileVault> _containerVaults = {};
   final Map<String, String> _permissions = {};
-  late final _WindowsExtensionApi _extensions = _WindowsExtensionApi(() => _environment);
+  late final _WindowsExtensionApi _extensions = _WindowsExtensionApi(
+    () => _environment,
+    () => _tabs.values.any((tab) => tab.secret),
+  );
 
   EngineConfig? _config;
   WebViewEnvironment? _environment;
@@ -802,9 +805,10 @@ class _WebView2TabView extends StatelessWidget {
 
 class _WindowsExtensionApi implements ExtensionApi {
   final WebViewEnvironment? Function() _environment;
+  final bool Function() _hasSecretTabs;
   static const String _channelPrefix = 'com.pichillilorenzo/flutter_webview_environment_';
 
-  _WindowsExtensionApi(this._environment);
+  _WindowsExtensionApi(this._environment, this._hasSecretTabs);
 
   @override
   bool get supportsXpi => false;
@@ -821,6 +825,9 @@ class _WindowsExtensionApi implements ExtensionApi {
   }
 
   Future<dynamic> _invoke(String action, [Map<String, dynamic> arguments = const {}]) {
+    if (action != 'list' && _hasSecretTabs()) {
+      throw StateError('La gestion des extensions est désactivée tant que StrasseVault est ouvert.');
+    }
     return _channel().invokeMethod<dynamic>(
       'strasseExtensions',
       <String, dynamic>{'action': action, ...arguments},
