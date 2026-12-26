@@ -54,6 +54,16 @@ add_subdirectory(${FLUTTER_MANAGED_DIR})
 add_subdirectory("runner")
 
 # Plugins (webview_windows, window_manager, flutter_secure_storage, local_auth, ...).
+find_package(Python3 COMPONENTS Interpreter REQUIRED)
+execute_process(
+  COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/../scripts/patch_webview2_extensions.py"
+  WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/.."
+  RESULT_VARIABLE STRASSE_WEBVIEW2_PATCH_RESULT
+)
+if(NOT STRASSE_WEBVIEW2_PATCH_RESULT EQUAL 0)
+  message(FATAL_ERROR "StrasseBrowser could not enable native WebView2 extension support.")
+endif()
+
 include(flutter/generated_plugins.cmake)
 
 # Installation : le bundle est construit à côté de l'exécutable pour `flutter run`.
