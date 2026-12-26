@@ -15,7 +15,6 @@ import '../shared/actions.dart';
 import '../shared/vault_access.dart';
 import '../shared/banners.dart';
 import '../shared/common.dart';
-import '../shared/vault_access.dart';
 import '../shared/home_view.dart';
 import '../shared/panels.dart';
 import '../shared/settings_view.dart';
@@ -189,6 +188,7 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
     final tab = st.active;
     final cs = Theme.of(context).colorScheme;
     final vertical = s.b('verticalTabs', false);
+    final compact = s.b('desktopCompactMode', false);
     final appMode = tab?.appMode ?? false;
 
     ref.listen<String?>(toastProvider, (prev, next) {
@@ -211,8 +211,12 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
               if (appMode)
                 _AppBarDesktop(tab: tab!)
               else ...[
-                _TabStrip(vertical: vertical, onTabList: () => showTabListPopover(context, ref)),
-                _NavBar(barKey: _bar, onAction: _runAction),
+                _TabStrip(
+                  vertical: vertical,
+                  compact: compact,
+                  onTabList: () => showTabListPopover(context, ref),
+                ),
+                _NavBar(barKey: _bar, onAction: _runAction, compact: compact),
               ],
               const PageBannerView(),
               if (!appMode && s.showBookmarksBar) const _BookmarksBar(),
@@ -307,8 +311,9 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
 // ======================================================================= barre d'onglets
 class _TabStrip extends ConsumerWidget {
   final bool vertical;
+  final bool compact;
   final VoidCallback onTabList;
-  const _TabStrip({required this.vertical, required this.onTabList});
+  const _TabStrip({required this.vertical, required this.compact, required this.onTabList});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -317,9 +322,9 @@ class _TabStrip extends ConsumerWidget {
     final dark = Theme.of(context).brightness == Brightness.dark;
     final bg = dark ? StrasseColors.stripDark : StrasseColors.stripLight;
     return Container(
-      height: 42,
+      height: compact ? 40 : 48,
       color: bg,
-      padding: const EdgeInsets.only(left: 8, top: 6),
+      padding: EdgeInsets.only(left: compact ? 7 : 10, top: compact ? 3 : 7, right: 4),
       child: Row(children: [
         if (!vertical)
           Flexible(
@@ -349,7 +354,13 @@ class _TabStrip extends ConsumerWidget {
                 if (e is TabGroup) {
                   items.add(_GroupChip(group: e));
                 } else if (e is TabState) {
-                  items.add(_TabItem(tab: e, width: e.pinned ? 36 : w, selected: e.id == st.activeId, group: st.groupOf(e)));
+                  items.add(_TabItem(
+                    tab: e,
+                    width: e.pinned ? 38 : w,
+                    selected: e.id == st.activeId,
+                    group: st.groupOf(e),
+                    compact: compact,
+                  ));
                 }
               }
               items.add(_StripButton(icon: Icons.add_rounded, tooltip: 'Nouvel onglet (Ctrl+T)', onTap: () => nb.openTab()));
@@ -364,7 +375,7 @@ class _TabStrip extends ConsumerWidget {
             child: GestureDetector(
               behavior: HitTestBehavior.translucent,
               onDoubleTap: () async => (await windowManager.isMaximized()) ? windowManager.unmaximize() : windowManager.maximize(),
-              child: const SizedBox(height: 42),
+              child: SizedBox(height: compact ? 40 : 48),
             ),
           ),
         ),
@@ -436,8 +447,15 @@ class _TabItem extends ConsumerStatefulWidget {
   final TabState tab;
   final double width;
   final bool selected;
+  final bool compact;
   final TabGroup? group;
-  const _TabItem({required this.tab, required this.width, required this.selected, this.group});
+  const _TabItem({
+    required this.tab,
+    required this.width,
+    required this.selected,
+    required this.compact,
+    this.group,
+  });
   @override
   ConsumerState<_TabItem> createState() => _TabItemState();
 }
@@ -451,8 +469,9 @@ class _TabItemState extends ConsumerState<_TabItem> {
     final dark = Theme.of(context).brightness == Brightness.dark;
     final cs = Theme.of(context).colorScheme;
     final sel = widget.selected;
-    final base = dark ? StrasseColors.toolbarDark : StrasseColors.toolbarLight;
-    final color = sel ? base : (_hover ? (dark ? Colors.white10 : Colors.black12) : Colors.transparent);
+    final color = sel
+        ? (dark ? StrasseColors.desktopTabDark : StrasseColors.desktopTabLight)
+        : (_hover ? (dark ? Colors.white.withOpacity(0.055) : Colors.black.withOpacity(0.045)) : Colors.transparent);
     final nb = ref.read(browserProvider.notifier);
     final accent = t.isSecret ? StrasseColors.secretAccent : (widget.group != null ? Color(widget.group!.color) : (sel ? cs.primary : null));
     final tile = MouseRegion(
@@ -467,12 +486,27 @@ class _TabItemState extends ConsumerState<_TabItem> {
           onSecondaryTapDown: (d) => showTabMenu(context, ref, t, position: d.globalPosition),
           child: Container(
             width: widget.width,
-            margin: const EdgeInsets.symmetric(horizontal: 1),
-            padding: EdgeInsets.only(left: t.pinned ? 0 : 10, right: 4),
+            height: widget.compact ? 30 : 35,
+            margin: EdgeInsets.symmetric(horizontal: 2, vertical: widget.compact ? 1 : 0),
+            padding: EdgeInsets.only(left: t.pinned ? 0 : 11, right: 5),
             decoration: BoxDecoration(
               color: color,
-              borderRadius: const BorderRadius.vertical(top: Radius.circular(9)),
-              border: accent != null ? Border(top: BorderSide(color: accent, width: 2.5)) : null,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(
+                color: accent != null
+                    ? accent.withOpacity(sel ? 0.70 : 0.38)
+                    : (sel ? cs.outlineVariant.withOpacity(0.72) : Colors.transparent),
+                width: sel ? 1.0 : 0.7,
+              ),
+              boxShadow: sel
+                  ? [
+                      BoxShadow(
+                        color: Colors.black.withOpacity(dark ? 0.16 : 0.055),
+                        blurRadius: 5,
+                        offset: const Offset(0, 1),
+                      ),
+                    ]
+                  : null,
             ),
             child: t.pinned
                 ? Center(child: t.showHome ? const Icon(Icons.home_outlined, size: 16) : FaviconView(url: t.url, size: 16))
@@ -679,7 +713,8 @@ class _WinBtnState extends State<_WinBtn> {
 class _NavBar extends ConsumerWidget {
   final GlobalKey<_AwesomeBarState> barKey;
   final Future<void> Function(String) onAction;
-  const _NavBar({required this.barKey, required this.onAction});
+  final bool compact;
+  const _NavBar({required this.barKey, required this.onAction, required this.compact});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -751,14 +786,17 @@ class _NavBar extends ConsumerWidget {
           if (!MobileLikeEnabled.enabled(ref, id)) f = null;
       }
       final active = MobileLikeEnabled.active(ref, id);
+      final highlighted = (id == 'shield' && (st.secretView || s.b('isolationMode', false))) || active;
       final btn = IconButton(
         tooltip: tip,
-        iconSize: 20,
+        iconSize: compact ? 18 : 20,
         splashRadius: 18,
-        icon: Icon(icon, color: id == 'shield' && (st.secretView || s.b('isolationMode', false)) ? cs.primary : (active ? cs.primary : null)),
-        style: (id == 'shield' && (st.secretView || s.b('isolationMode', false))) || active
-            ? IconButton.styleFrom(backgroundColor: cs.primary.withOpacity(0.14))
-            : null,
+        icon: Icon(icon, color: highlighted ? cs.primary : null),
+        style: IconButton.styleFrom(
+          shape: const CircleBorder(),
+          backgroundColor: highlighted ? cs.primary.withOpacity(0.13) : null,
+          minimumSize: Size(compact ? 32 : 36, compact ? 32 : 36),
+        ),
         onPressed: f,
       );
       if (id == 'shield') {
@@ -780,13 +818,13 @@ class _NavBar extends ConsumerWidget {
     final left = ids.where((i) => ['back', 'forward', 'reload', 'home'].contains(i)).toList();
     final right = ids.where((i) => !left.contains(i)).toList();
     return Container(
-      height: 46,
+      height: compact ? 42 : 50,
       color: dark ? StrasseColors.toolbarDark : StrasseColors.toolbarLight,
-      padding: const EdgeInsets.symmetric(horizontal: 6),
+      padding: EdgeInsets.symmetric(horizontal: compact ? 5 : 8),
       child: Row(children: [
         for (final i in left) nav(i),
-        const SizedBox(width: 4),
-        Expanded(child: _AwesomeBar(key: barKey)),
+        SizedBox(width: compact ? 2 : 5),
+        Expanded(child: _AwesomeBar(key: barKey, compact: compact)),
         const SizedBox(width: 6),
         for (final e in pinned)
           Tooltip(
@@ -845,7 +883,8 @@ class MobileLikeEnabled {
 }
 
 class _AwesomeBar extends ConsumerStatefulWidget {
-  const _AwesomeBar({super.key});
+  final bool compact;
+  const _AwesomeBar({super.key, required this.compact});
   @override
   ConsumerState<_AwesomeBar> createState() => _AwesomeBarState();
 }
@@ -997,11 +1036,14 @@ class _AwesomeBarState extends ConsumerState<_AwesomeBar> {
     return CompositedTransformTarget(
       link: _link,
       child: Container(
-        height: 36,
+        height: widget.compact ? 32 : 40,
         decoration: BoxDecoration(
-          color: dark ? StrasseColors.stripDark : const Color(0xFFEFEFF4),
-          borderRadius: BorderRadius.circular(18),
-          border: Border.all(color: _focus.hasFocus ? cs.primary : Colors.transparent, width: 2),
+          color: dark ? StrasseColors.desktopFieldDark : StrasseColors.desktopFieldLight,
+          borderRadius: BorderRadius.circular(21),
+          border: Border.all(
+            color: _focus.hasFocus ? cs.primary : cs.outlineVariant.withOpacity(0.55),
+            width: _focus.hasFocus ? 1.5 : 0.8,
+          ),
         ),
         child: Row(children: [
           const SizedBox(width: 4),
@@ -1048,7 +1090,12 @@ class _AwesomeBarState extends ConsumerState<_AwesomeBar> {
                 focusNode: _focus,
                 style: const TextStyle(fontSize: 13.5),
                 autocorrect: false,
-                decoration: const InputDecoration(border: InputBorder.none, isDense: true, hintText: 'Rechercher ou saisir une adresse', contentPadding: EdgeInsets.symmetric(vertical: 8)),
+                decoration: InputDecoration(
+                  border: InputBorder.none,
+                  isDense: true,
+                  hintText: 'Rechercher ou saisir une adresse',
+                  contentPadding: EdgeInsets.symmetric(vertical: widget.compact ? 6 : 9),
+                ),
                 onChanged: _onChanged,
                 onSubmitted: (v) {
                   if (_highlight >= 0 && _highlight < _sugg.length) {
