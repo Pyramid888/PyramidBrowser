@@ -725,7 +725,7 @@ class _NavBar extends ConsumerWidget {
           icon = Icons.account_circle_outlined;
         case 'shield':
           final isolationEnabled = st.secretView || s.b('isolationMode', false);
-          icon = isolationEnabled ? Icons.shield_lock_rounded : Icons.shield_outlined;
+          icon = isolationEnabled ? Icons.security_rounded : Icons.shield_outlined;
           tip = st.secretView
               ? tr('Mode Isolement obligatoire dans StrasseVault')
               : isolationEnabled

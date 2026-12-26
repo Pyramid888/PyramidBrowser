@@ -362,7 +362,7 @@ class _MobileShellState extends ConsumerState<MobileShell> {
                       backgroundColor: cs.primary,
                       child: Icon(
                         isolationEnabled
-                            ? Icons.shield_lock_rounded
+                            ? Icons.security_rounded
                             : isHttp
                                 ? Icons.gpp_bad_rounded
                                 : Icons.shield_outlined,
