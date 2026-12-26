@@ -335,20 +335,44 @@ class _MobileShellState extends ConsumerState<MobileShell> {
           child: Row(children: [
             const SizedBox(width: 4),
             if (!_editing)
-              IconButton(
-                visualDensity: VisualDensity.compact,
-                onPressed: () => MobileActions.run(context, ref, 'shield'),
-                icon: Badge(
-                  isLabelVisible: blocked > 0,
-                  label: Text('$blocked'),
-                  backgroundColor: cs.primary,
-                  child: Icon(
-                    tab != null && !tab.showHome && tab.url.startsWith('http://') ? Icons.lock_open_rounded : Icons.lock_rounded,
-                    size: 20,
-                    color: tab != null && !tab.showHome && tab.url.startsWith('http://') ? Colors.orange : cs.onSurfaceVariant,
+              Builder(builder: (context) {
+                final state = ref.watch(browserProvider);
+                final isolationEnabled = state.secretView || ref.watch(settingsProvider).b('isolationMode', false);
+                final isHttp = tab != null && !tab.showHome && tab.url.startsWith('http://');
+                return GestureDetector(
+                  onLongPress: () => MobileActions.run(context, ref, 'shield'),
+                  child: IconButton(
+                    visualDensity: VisualDensity.compact,
+                    tooltip: state.secretView
+                        ? 'Mode Isolement obligatoire dans StrasseVault'
+                        : isolationEnabled
+                            ? 'Désactiver le Mode Isolement'
+                            : 'Activer le Mode Isolement',
+                    onPressed: () {
+                      if (state.secretView) {
+                        toast(ref, 'Le Mode Isolement reste actif dans StrasseVault.');
+                        return;
+                      }
+                      ref.read(settingsProvider.notifier).put('isolationMode', !isolationEnabled);
+                      toast(ref, isolationEnabled ? 'Mode Isolement désactivé' : 'Mode Isolement activé');
+                    },
+                    icon: Badge(
+                      isLabelVisible: blocked > 0,
+                      label: Text('$blocked'),
+                      backgroundColor: cs.primary,
+                      child: Icon(
+                        isolationEnabled
+                            ? Icons.shield_lock_rounded
+                            : isHttp
+                                ? Icons.gpp_bad_rounded
+                                : Icons.shield_outlined,
+                        size: 20,
+                        color: isHttp && !isolationEnabled ? Colors.orange : (isolationEnabled ? cs.primary : cs.onSurfaceVariant),
+                      ),
+                    ),
                   ),
-                ),
-              )
+                );
+              })
             else
               const Padding(padding: EdgeInsets.symmetric(horizontal: 10), child: Icon(Icons.search_rounded, size: 20)),
             Expanded(

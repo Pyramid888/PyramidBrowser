@@ -85,7 +85,7 @@ jobs:
 
       - name: Generate missing Flutter platform scaffolding
         run: |
-          flutter create --org com.pyramid --project-name strasse_browser --platforms=android,ios,windows .
+          flutter create --org com.pyramid --project-name browser --platforms=android,ios,windows .
           python scripts/set_ios_bundle_identifier.py
 
       - name: Set up Python for application icons
@@ -213,7 +213,7 @@ jobs:
 
       - name: Generate missing Flutter platform scaffolding
         run: |
-          flutter create --org com.pyramid --project-name strasse_browser --platforms=android,ios,windows .
+          flutter create --org com.pyramid --project-name browser --platforms=android,ios,windows .
           python scripts/set_ios_bundle_identifier.py
 
       - name: Set up Python for application icons
@@ -308,7 +308,7 @@ jobs:
 
       - name: Generate missing Flutter iOS scaffolding
         run: |
-          flutter create --org com.pyramid --project-name strasse_browser --platforms=ios .
+          flutter create --org com.pyramid --project-name browser --platforms=ios .
           python scripts/set_ios_bundle_identifier.py
 
       - name: Set up Python for application icons

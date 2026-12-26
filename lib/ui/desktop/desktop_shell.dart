@@ -718,6 +718,22 @@ class _NavBar extends ConsumerWidget {
           icon = Icons.extension_outlined;
         case 'profiles':
           icon = Icons.account_circle_outlined;
+        case 'shield':
+          final isolationEnabled = st.secretView || s.b('isolationMode', false);
+          icon = isolationEnabled ? Icons.shield_lock_rounded : Icons.shield_outlined;
+          tip = st.secretView
+              ? tr('Mode Isolement obligatoire dans StrasseVault')
+              : isolationEnabled
+                  ? tr('Désactiver le Mode Isolement')
+                  : tr('Activer le Mode Isolement');
+          f = () {
+            if (st.secretView) {
+              toast(ref, 'Le Mode Isolement reste actif dans StrasseVault.');
+            } else {
+              ref.read(settingsProvider.notifier).put('isolationMode', !isolationEnabled);
+              toast(ref, isolationEnabled ? 'Mode Isolement désactivé' : 'Mode Isolement activé');
+            }
+          };
         case 'menu':
           icon = Icons.menu_rounded;
           tip = tr('Ouvrir le menu');
@@ -729,10 +745,19 @@ class _NavBar extends ConsumerWidget {
         tooltip: tip,
         iconSize: 20,
         splashRadius: 18,
-        icon: Icon(icon, color: active ? cs.primary : null),
-        style: active ? IconButton.styleFrom(backgroundColor: cs.primary.withOpacity(0.14)) : null,
+        icon: Icon(icon, color: id == 'shield' && (st.secretView || s.b('isolationMode', false)) ? cs.primary : (active ? cs.primary : null)),
+        style: (id == 'shield' && (st.secretView || s.b('isolationMode', false))) || active
+            ? IconButton.styleFrom(backgroundColor: cs.primary.withOpacity(0.14))
+            : null,
         onPressed: f,
       );
+      if (id == 'shield') {
+        return GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onLongPress: () => onAction('shield'),
+          child: btn,
+        );
+      }
       if (id == 'downloads') {
         return Stack(alignment: Alignment.center, children: [
           if (dlActive) SizedBox(width: 30, height: 30, child: CircularProgressIndicator(strokeWidth: 2.5, value: prog > 0 ? prog : null)),
@@ -788,6 +813,7 @@ class MobileLikeEnabled {
     final t = st.active;
     return switch (id) {
       'sidebar' => s.showSidebar,
+      'shield' => st.secretView || s.b('isolationMode', false),
       'verticalTabs' => s.b('verticalTabs', false),
       'dark' => (t?.darkMode ?? false) || s.forceDark,
       'desktop' => t?.desktopMode ?? false,

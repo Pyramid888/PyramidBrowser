@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import re
 import sys
 from pathlib import Path
 from urllib.parse import unquote, urlparse
@@ -195,9 +196,12 @@ def package_directory(project_root: Path) -> Path:
         root_uri = package.get("rootUri", "")
         parsed = urlparse(root_uri)
         if parsed.scheme == "file":
-            root = Path(unquote(parsed.path))
+            raw_path = unquote(parsed.path)
+            if re.match(r"^/[A-Za-z]:/", raw_path):
+                raw_path = raw_path[1:]
+            root = Path(raw_path)
             if parsed.netloc:
-                root = Path(f"//{parsed.netloc}{parsed.path}")
+                root = Path(f"//{parsed.netloc}{raw_path}")
         else:
             root = (config.parent / unquote(root_uri)).resolve()
         if root.name == "lib":
@@ -214,14 +218,15 @@ def patch_delegate(package_root: Path) -> None:
         raise FileNotFoundError(f"WebView2 extension channel source was not found: {target}")
 
     content = target.read_text(encoding="utf-8")
-    if PATCH_MARKER in content:
-        return
+    if "#include <wil/wrl.h>" not in content:
+        content = "#include <wil/wrl.h>\n" + content
 
-    marker = '    else if (string_equals(methodName, "getFailureReportFolderPath")) {'
-    if content.count(marker) != 1:
-        raise RuntimeError("The WebView2 extension channel source no longer matches the supported plugin version.")
+    if PATCH_MARKER not in content:
+        marker = '    else if (string_equals(methodName, "getFailureReportFolderPath")) {'
+        if content.count(marker) != 1:
+            raise RuntimeError("The WebView2 extension channel source no longer matches the supported plugin version.")
+        content = content.replace(marker, CPP_BRANCH + "\n" + marker, 1)
 
-    content = content.replace(marker, CPP_BRANCH + "\n" + marker, 1)
     if "Microsoft::WRL::Callback<ICoreWebView2ProfileAddBrowserExtensionCompletedHandler>" not in content:
         raise RuntimeError("The WebView2 extension bridge was not inserted correctly.")
     target.write_text(content, encoding="utf-8")
