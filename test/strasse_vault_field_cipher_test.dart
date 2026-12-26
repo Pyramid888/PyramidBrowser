@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:encrypt/encrypt.dart' as enc;
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:strasse_browser/data/cipher.dart';
 
@@ -12,7 +14,7 @@ void main() {
 
     final encrypted = cipher.encrypt(secret);
 
-    expect(encrypted, startsWith('v1:'));
+    expect(encrypted, startsWith('v2:'));
     expect(encrypted, isNot(contains(secret)));
     expect(cipher.decrypt(encrypted), secret);
     cipher.dispose();
@@ -54,4 +56,42 @@ void main() {
     expect(() => cipher.decrypt('v1:YWJj'), throwsStateError);
     key.fillRange(0, key.length, 0);
   });
+
+  test('reads legacy v1 fields while writing with a domain-separated v2 key', () {
+    final key = Uint8List.fromList(List<int>.generate(32, (i) => 255 - i));
+    final cipher = FieldCipher.create(key);
+    const secret = 'existing v1 password row';
+    final ivBytes = Uint8List.fromList(List<int>.generate(12, (i) => i + 17));
+    final legacyEncrypter = enc.Encrypter(
+      enc.AES(enc.Key(key), mode: enc.AESMode.gcm),
+    );
+    final legacyEncrypted = legacyEncrypter.encryptBytes(
+      utf8.encode(secret),
+      iv: enc.IV(ivBytes),
+    );
+    final legacyStored = 'v1:' + base64Encode([...ivBytes, ...legacyEncrypted.bytes]);
+
+    expect(cipher.decrypt(legacyStored), secret);
+    expect(cipher.encrypt(secret), startsWith('v2:'));
+
+    cipher.dispose();
+    key.fillRange(0, key.length, 0);
+  });
+
+  test('uses different derived field keys for independent vault roots', () {
+    final firstRoot = Uint8List.fromList(List<int>.generate(32, (i) => i + 1));
+    final secondRoot = Uint8List.fromList(List<int>.generate(32, (i) => 255 - i));
+    final first = FieldCipher.create(firstRoot);
+    final second = FieldCipher.create(secondRoot);
+
+    final firstValue = first.encrypt('same secret');
+    expect(second.decrypt(firstValue), isNot('same secret'));
+    expect(() => second.decrypt(firstValue), throwsFormatException);
+
+    first.dispose();
+    second.dispose();
+    firstRoot.fillRange(0, firstRoot.length, 0);
+    secondRoot.fillRange(0, secondRoot.length, 0);
+  });
+
 }

@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
 
+import 'package:crypto/crypto.dart' as crypto_hash;
 import 'package:encrypt/encrypt.dart' as enc;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
@@ -312,28 +313,56 @@ class KeyVault {
 class FieldCipher {
   bool enabled;
   enc.Encrypter? _encrypter;
+  enc.Encrypter? _legacyEncrypter;
   Uint8List? _keyBytes;
+  Uint8List? _legacyKeyBytes;
   static final Random _random = Random.secure();
 
-  FieldCipher._(this.enabled, this._encrypter, this._keyBytes);
+  FieldCipher._(
+    this.enabled,
+    this._encrypter,
+    this._legacyEncrypter,
+    this._keyBytes,
+    this._legacyKeyBytes,
+  );
 
   factory FieldCipher.create(Uint8List key) {
     if (key.length != 32) {
       throw const FormatException('Une clé de chiffrement doit contenir 32 octets.');
     }
-    final keyCopy = Uint8List.fromList(key);
-    final encrypter = enc.Encrypter(
-      enc.AES(enc.Key(keyCopy), mode: enc.AESMode.gcm),
+
+    final legacyKey = Uint8List.fromList(key);
+    final derivedKey = Uint8List.fromList(
+      crypto_hash.Hmac(crypto_hash.sha256, legacyKey)
+          .convert(utf8.encode('StrasseBrowser/FieldCipher/v2'))
+          .bytes,
     );
-    return FieldCipher._(true, encrypter, keyCopy);
+    final currentEncrypter = enc.Encrypter(
+      enc.AES(enc.Key(derivedKey), mode: enc.AESMode.gcm),
+    );
+    final legacyEncrypter = enc.Encrypter(
+      enc.AES(enc.Key(legacyKey), mode: enc.AESMode.gcm),
+    );
+
+    return FieldCipher._(
+      true,
+      currentEncrypter,
+      legacyEncrypter,
+      derivedKey,
+      legacyKey,
+    );
   }
 
   void dispose() {
     enabled = false;
     final key = _keyBytes;
     if (key != null) key.fillRange(0, key.length, 0);
+    final legacyKey = _legacyKeyBytes;
+    if (legacyKey != null) legacyKey.fillRange(0, legacyKey.length, 0);
     _keyBytes = null;
+    _legacyKeyBytes = null;
     _encrypter = null;
+    _legacyEncrypter = null;
   }
 
   String encrypt(String plaintext) {
@@ -345,14 +374,25 @@ class FieldCipher {
       List<int>.generate(12, (_) => _random.nextInt(256)),
     ));
     final encrypted = _encrypter!.encryptBytes(utf8.encode(plaintext), iv: iv);
-    return 'v1:' + base64Encode([...iv.bytes, ...encrypted.bytes]);
+    return 'v2:' + base64Encode([...iv.bytes, ...encrypted.bytes]);
   }
 
   String decrypt(String stored) {
     if (!enabled || _encrypter == null) {
       throw StateError('StrasseVault est verrouillé.');
     }
-    if (!stored.startsWith('v1:')) return stored;
+    if (stored.isEmpty) return stored;
+
+    final enc.Encrypter? selected;
+    if (stored.startsWith('v2:')) {
+      selected = _encrypter;
+    } else if (stored.startsWith('v1:')) {
+      selected = _legacyEncrypter;
+    } else {
+      // Les valeurs sans enveloppe sont des données de versions antérieures.
+      return stored;
+    }
+
     List<int>? raw;
     try {
       raw = base64Decode(stored.substring(3));
@@ -361,7 +401,7 @@ class FieldCipher {
       }
       final iv = enc.IV(Uint8List.fromList(raw.sublist(0, 12)));
       final payload = enc.Encrypted(Uint8List.fromList(raw.sublist(12)));
-      return utf8.decode(_encrypter!.decryptBytes(payload, iv: iv));
+      return utf8.decode(selected!.decryptBytes(payload, iv: iv));
     } catch (_) {
       throw const FormatException('Données chiffrées invalides ou altérées.');
     } finally {
