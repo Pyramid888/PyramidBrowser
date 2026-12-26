@@ -56,7 +56,7 @@ StrasseBrowser sépare le stockage standard de l'espace privé :
 - **Mode Standard** : ouverture habituelle, sans phrase secrète. Les données utilisent une clé aléatoire protégée par le stockage sécurisé du système et une base SQLCipher indépendante.
 - **StrasseVault** : espace distinct pour les onglets privés, mots de passe, favoris secrets et téléchargements scellés. La clé maître est protégée par une phrase secrète dérivée avec Argon2id et peut être déverrouillée par biométrie ou authentification système lorsque la plateforme le permet.
 
-Les écritures de l'enveloppe de clé sont vérifiées avant remplacement. La sauvegarde de l'enveloppe précédente est conservée jusqu'à un déverrouillage réussi du nouveau document ; en cas d'interruption ou de document tronqué, le mécanisme de récupération tente de restaurer la copie précédente. Le verrouillage ferme les services privés, scelle la base et efface les copies de clé conservées en mémoire par l'application.
+Les écritures de l'enveloppe de clé sont vérifiées avant remplacement. StrasseVault conserve temporairement l'enveloppe précédente pour revenir en arrière si le remplacement est interrompu, ainsi qu'une copie exacte du nouveau document vérifié. Si le fichier principal est tronqué ou altéré après son écriture, cette copie permet de le restaurer sans réactiver l'ancienne phrase secrète. Les copies de récupération sont supprimées après un déverrouillage authentifié réussi. Le verrouillage ferme les services privés, scelle la base et efface les copies de clé conservées en mémoire par l'application.
 
 La suppression d'un fichier ne garantit toutefois pas l'effacement physique de tous ses blocs sur un SSD, dans les sauvegardes ou dans les instantanés du système.
 
