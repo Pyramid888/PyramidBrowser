@@ -312,7 +312,7 @@ class BrowserSettings {
     this.secretPasswordHash = '',
     this.secretIntroSeen = false,
     this.themeMode = 2,
-    this.toolbarButtons = const ['back', 'forward', 'home', 'tabs', 'menu'],
+    this.toolbarButtons = const ['back', 'forward', 'home', 'bookmarks', 'tabs', 'menu'],
     this.menuItems = const [
       'newTab', 'secret', 'bookmarks', 'history', 'downloads', 'extensions', 'find', 'desktop', 'dark', 'textSize', 'share', 'settings',
       'reader', 'translate', 'tts', 'hide', 'pdf', 'print', 'split', 'pin', 'mute', 'pip', 'videoSpeed', 'devtools', 'collections',

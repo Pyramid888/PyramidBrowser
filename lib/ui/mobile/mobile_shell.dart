@@ -93,6 +93,7 @@ class _MobileShellState extends ConsumerState<MobileShell> {
     final st = ref.watch(browserProvider);
     final tab = st.active;
     final secret = st.secretView;
+    final addressBarAtBottom = ref.watch(settingsProvider).b('mobileAddressBarBottom', true);
     final find = ref.watch(findProvider);
     final fullscreen = ref.watch(fullscreenProvider);
     final appMode = tab?.appMode ?? false;
@@ -120,6 +121,15 @@ class _MobileShellState extends ConsumerState<MobileShell> {
             bottom: false,
             child: Column(children: [
               if (appMode && !fullscreen) _appBar(tab!),
+              if (!fullscreen &&
+                  !appMode &&
+                  !addressBarAtBottom &&
+                  (tab == null || !tab.showHome || _editing))
+                AnimatedSize(
+                  duration: const Duration(milliseconds: 180),
+                  curve: Curves.easeOutCubic,
+                  child: _addressBar(tab, secret, theme),
+                ),
               Expanded(
                 child: NotificationListener<UserScrollNotification>(
                   onNotification: (notification) {
@@ -144,7 +154,10 @@ class _MobileShellState extends ConsumerState<MobileShell> {
                   child: _barsVisible ? const PageBannerView() : const SizedBox.shrink(),
                 ),
               if (!fullscreen && find.open && !_editing) const FindBar(),
-              if (!fullscreen && !appMode && (tab == null || !tab.showHome || _editing))
+              if (!fullscreen &&
+                  !appMode &&
+                  addressBarAtBottom &&
+                  (tab == null || !tab.showHome || _editing))
                 AnimatedSize(
                   duration: const Duration(milliseconds: 180),
                   curve: Curves.easeOutCubic,
@@ -434,6 +447,8 @@ class _MobileShellState extends ConsumerState<MobileShell> {
     final nb = ref.read(browserProvider.notifier);
     final tabs = state.visibleTabs;
 
+    final dark = theme.brightness == Brightness.dark;
+    final safeBottom = MediaQuery.of(context).padding.bottom;
     return GestureDetector(
       behavior: HitTestBehavior.translucent,
       onHorizontalDragEnd: (details) {
@@ -445,51 +460,72 @@ class _MobileShellState extends ConsumerState<MobileShell> {
         final next = (current + step + tabs.length) % tabs.length;
         nb.selectTab(tabs[next].id);
       },
-      child: Container(
-        color: theme.scaffoldBackgroundColor,
-        padding: EdgeInsets.only(bottom: MediaQuery.of(context).padding.bottom),
-        height: 54 + MediaQuery.of(context).padding.bottom,
-        child: Row(mainAxisAlignment: MainAxisAlignment.spaceAround, children: [
-          for (final id in ids)
-            Expanded(
-              child: GestureDetector(
-                onLongPress: id == 'menu'
-                    ? () => MobileActions.run(context, ref, 'settings')
-                    : id == 'tabs'
-                        ? () => nb.openTab(secret: state.secretView)
-                        : null,
-                child: IconButton(
-                  onPressed: MobileActions.isEnabled(ref, id) ? () => MobileActions.run(context, ref, id) : null,
-                  icon: id == 'tabs'
-                      ? Container(
-                          width: 26,
-                          height: 26,
-                          alignment: Alignment.center,
-                          decoration: BoxDecoration(
-                            border: Border.all(
-                              color: secret ? StrasseColors.secretAccent : cs.onSurface,
-                              width: 2,
-                            ),
-                            borderRadius: BorderRadius.circular(7),
-                          ),
-                          child: Text(
-                            '${state.visibleTabs.length}',
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w700,
-                              color: secret ? StrasseColors.secretAccent : cs.onSurface,
-                            ),
-                          ),
-                        )
-                      : Icon(
-                          kActions[id]!.icon,
-                          size: id == 'back' || id == 'forward' ? 22 : 26,
-                          color: MobileActions.isActive(ref, id) ? cs.primary : null,
-                        ),
-                ),
+      child: SizedBox(
+        height: 60 + safeBottom,
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(12, 4, 12, safeBottom),
+          child: Container(
+            width: double.infinity,
+            height: 54,
+            decoration: BoxDecoration(
+              color: dark ? const Color(0xFF252832) : Colors.white,
+              borderRadius: BorderRadius.circular(22),
+              border: Border.all(
+                color: dark ? Colors.white.withOpacity(0.10) : const Color(0xFFE1E2E8),
               ),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withOpacity(dark ? 0.24 : 0.10),
+                  blurRadius: 16,
+                  offset: const Offset(0, 4),
+                ),
+              ],
             ),
-        ]),
+            child: Row(mainAxisAlignment: MainAxisAlignment.spaceAround, children: [
+              for (final id in ids)
+                Expanded(
+                  child: GestureDetector(
+                    onLongPress: id == 'menu'
+                        ? () => MobileActions.run(context, ref, 'settings')
+                        : id == 'tabs'
+                            ? () => nb.openTab(secret: state.secretView)
+                            : null,
+                    child: IconButton(
+                      visualDensity: VisualDensity.compact,
+                      splashRadius: 20,
+                      onPressed: MobileActions.isEnabled(ref, id) ? () => MobileActions.run(context, ref, id) : null,
+                      icon: id == 'tabs'
+                          ? Container(
+                              width: 26,
+                              height: 26,
+                              alignment: Alignment.center,
+                              decoration: BoxDecoration(
+                                border: Border.all(
+                                  color: secret ? StrasseColors.secretAccent : cs.onSurface,
+                                  width: 2,
+                                ),
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              child: Text(
+                                '${state.visibleTabs.length}',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                  color: secret ? StrasseColors.secretAccent : cs.onSurface,
+                                ),
+                              ),
+                            )
+                          : Icon(
+                              kActions[id]!.icon,
+                              size: id == 'back' || id == 'forward' ? 22 : 25,
+                              color: MobileActions.isActive(ref, id) ? cs.primary : null,
+                            ),
+                    ),
+                  ),
+                ),
+            ]),
+          ),
+        ),
       ),
     );
   }

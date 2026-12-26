@@ -8,13 +8,21 @@ class StrasseColors {
   static const secretBg = Color(0xFF0B0D12);
   static const secretAccent = Color(0xFF52C7E8);
   static const secretSurface = Color(0xFF151922);
-  // Desktop (esprit Proton violet)
-  static const violet = Color(0xFF398DFF);
-  static const violetDeep = Color(0xFF123D72);
-  static const toolbarLight = Color(0xFFF9F9FB);
-  static const stripLight = Color(0xFFEDEDF3);
-  static const toolbarDark = Color(0xFF151922);
-  static const stripDark = Color(0xFF0F131B);
+  // Desktop (Firefox Nova-inspired): violet accents and soft, rounded surfaces.
+  static const violet = Color(0xFF7546B8);
+  static const violetDeep = Color(0xFF3B2A50);
+  static const toolbarLight = Color(0xFFFBF9FD);
+  static const stripLight = Color(0xFFF0ECF4);
+  static const toolbarDark = Color(0xFF211E28);
+  static const stripDark = Color(0xFF17151D);
+  static const desktopPageLight = Color(0xFFF6F3F8);
+  static const desktopPageDark = Color(0xFF17151D);
+  static const desktopTabLight = Color(0xFFFFFFFF);
+  static const desktopTabDark = Color(0xFF302A38);
+  static const desktopFieldLight = Color(0xFFF1EDF5);
+  static const desktopFieldDark = Color(0xFF302B37);
+  static const desktopAccentLight = Color(0xFF7546B8);
+  static const desktopAccentDark = Color(0xFFBBA3E9);
   static const pink = Color(0xFFFF5C93);
   static const orange = Color(0xFFFF9F43);
 }
@@ -56,14 +64,22 @@ ThemeData mobileTheme(Brightness b, {bool secret = false}) {
 
 ThemeData desktopTheme(Brightness b) {
   final dark = b == Brightness.dark;
-  final scheme = ColorScheme.fromSeed(seedColor: StrasseColors.violet, brightness: b).copyWith(
-    primary: dark ? const Color(0xFF69B7FF) : StrasseColors.violet,
+  final scheme = ColorScheme.fromSeed(
+    seedColor: StrasseColors.violet,
+    brightness: b,
+  ).copyWith(
+    primary: dark ? StrasseColors.desktopAccentDark : StrasseColors.desktopAccentLight,
+    secondary: dark ? const Color(0xFFD4B3CF) : const Color(0xFF8A557E),
     surface: dark ? StrasseColors.toolbarDark : StrasseColors.toolbarLight,
+    surfaceContainer: dark ? const Color(0xFF292530) : const Color(0xFFF1EDF5),
+    surfaceContainerHigh: dark ? const Color(0xFF332E3B) : const Color(0xFFEAE5EF),
+    surfaceContainerHighest: dark ? const Color(0xFF3B3544) : const Color(0xFFE3DCE9),
+    outline: dark ? const Color(0xFF514A5A) : const Color(0xFFD9D1E0),
   );
   return ThemeData(
     useMaterial3: true,
     colorScheme: scheme,
-    scaffoldBackgroundColor: dark ? const Color(0xFF0B0D12) : const Color(0xFFF7F9FC),
+    scaffoldBackgroundColor: dark ? StrasseColors.desktopPageDark : StrasseColors.desktopPageLight,
     canvasColor: dark ? StrasseColors.toolbarDark : StrasseColors.toolbarLight,
     dividerColor: dark ? Colors.white12 : Colors.black12,
     visualDensity: VisualDensity.compact,

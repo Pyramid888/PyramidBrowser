@@ -139,6 +139,20 @@ class SettingsView extends ConsumerWidget {
         value: s.desktopModeDefault,
         onChanged: (v) => sn.update((x) => x.copyWith(desktopModeDefault: v)),
       ),
+      if (!isDesktopPlatform)
+        SwitchListTile(
+          title: Text(tr("Barre d'adresse en bas")),
+          subtitle: Text(tr("Garde les commandes près du pouce ; désactivez cette option pour placer la barre en haut.")),
+          value: s.b('mobileAddressBarBottom', true),
+          onChanged: (v) => sn.put('mobileAddressBarBottom', v),
+        ),
+      if (isDesktopPlatform)
+        SwitchListTile(
+          title: Text(tr('Mode compact du navigateur')),
+          subtitle: Text(tr("Réduit la hauteur des onglets et de la barre d'outils sur Windows.")),
+          value: s.b('desktopCompactMode', false),
+          onChanged: (v) => sn.put('desktopCompactMode', v),
+        ),
       ListTile(
         title: Text('Taille du texte : ${(s.textScale * 100).round()} %'),
         subtitle: Slider(

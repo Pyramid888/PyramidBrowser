@@ -11,24 +11,22 @@ import '../shared/common.dart';
 import 'mobile_actions.dart';
 import 'toolbar_editor.dart';
 
-/// Menu contextuel mobile flottant, avec fond translucide et arrière-plan flouté.
+/// Menu contextuel mobile en panneau inférieur, avec grille d'actions personnalisable.
 Future<void> showMenuPanel(BuildContext context, WidgetRef ref) {
   return showGeneralDialog<void>(
     context: context,
     barrierDismissible: true,
     barrierLabel: tr('Fermer le menu'),
-    barrierColor: Colors.black.withOpacity(0.24),
-    transitionDuration: const Duration(milliseconds: 220),
-    pageBuilder: (routeContext, animation, secondaryAnimation) => _MenuPanel(parentContext: context, parentRef: ref),
+    barrierColor: Colors.black.withOpacity(0.34),
+    transitionDuration: const Duration(milliseconds: 230),
+    pageBuilder: (routeContext, animation, secondaryAnimation) =>
+        _MenuPanel(parentContext: context, parentRef: ref),
     transitionBuilder: (context, animation, secondaryAnimation, child) {
       final curved = CurvedAnimation(parent: animation, curve: Curves.easeOutCubic);
       return FadeTransition(
         opacity: curved,
         child: SlideTransition(
-          position: Tween<Offset>(
-            begin: const Offset(0.07, 0),
-            end: Offset.zero,
-          ).animate(curved),
+          position: Tween<Offset>(begin: const Offset(0, 0.12), end: Offset.zero).animate(curved),
           child: child,
         ),
       );
@@ -39,7 +37,6 @@ Future<void> showMenuPanel(BuildContext context, WidgetRef ref) {
 class _MenuPanel extends ConsumerWidget {
   final BuildContext parentContext;
   final WidgetRef parentRef;
-
   const _MenuPanel({required this.parentContext, required this.parentRef});
 
   @override
@@ -51,147 +48,114 @@ class _MenuPanel extends ConsumerWidget {
     final dark = Theme.of(context).brightness == Brightness.dark;
     final colors = Theme.of(context).colorScheme;
     final items = settings.menuItems.where(kActions.containsKey).toList();
-    final width = (MediaQuery.sizeOf(context).width * 0.76).clamp(220.0, 330.0).toDouble();
-    final height = (MediaQuery.sizeOf(context).height * 0.78).clamp(260.0, 720.0).toDouble();
-
-    final panelGradient = secret
-        ? const LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [Color(0xF0241B37), Color(0xED211D2C), Color(0xE94A3444)],
-          )
+    final screen = MediaQuery.sizeOf(context);
+    final width = (screen.width * 0.96).clamp(280.0, 540.0).toDouble();
+    final height = (screen.height * 0.72).clamp(340.0, 690.0).toDouble();
+    final panelColor = secret
+        ? const Color(0xFF161A22)
         : dark
-            ? const LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [Color(0xEF20232A), Color(0xEC252832), Color(0xE94B343B)],
-              )
-            : const LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                stops: [0, 0.66, 1],
-                colors: [Color(0xEEF8F8FA), Color(0xEBF8F8FA), Color(0xE9F7E5E3)],
-              );
+            ? const Color(0xFF20232B)
+            : const Color(0xFFF8F8FB);
 
     return SafeArea(
       child: Align(
-        alignment: Alignment.centerRight,
+        alignment: Alignment.bottomCenter,
         child: Padding(
-          padding: const EdgeInsets.only(top: 42, right: 10, bottom: 8),
+          padding: const EdgeInsets.fromLTRB(8, 24, 8, 8),
           child: SizedBox(
             width: width,
             height: height,
             child: ClipRRect(
-              borderRadius: BorderRadius.circular(29),
+              borderRadius: BorderRadius.circular(28),
               child: BackdropFilter(
-                filter: ImageFilter.blur(sigmaX: 32, sigmaY: 32),
+                filter: ImageFilter.blur(sigmaX: 28, sigmaY: 28),
                 child: DecoratedBox(
                   decoration: BoxDecoration(
-                    gradient: panelGradient,
+                    color: panelColor.withOpacity(0.97),
                     border: Border.all(
-                      color: Colors.white.withOpacity(dark ? 0.15 : 0.72),
+                      color: dark ? Colors.white.withOpacity(0.11) : const Color(0xFFE2E2E8),
                     ),
-                    borderRadius: BorderRadius.circular(29),
+                    borderRadius: BorderRadius.circular(28),
                     boxShadow: const [
-                      BoxShadow(
-                        color: Color(0x35000000),
-                        blurRadius: 28,
-                        offset: Offset(0, 10),
-                      ),
+                      BoxShadow(color: Color(0x42000000), blurRadius: 30, offset: Offset(0, 10)),
                     ],
                   ),
                   child: Padding(
-                    padding: const EdgeInsets.fromLTRB(13, 12, 13, 8),
+                    padding: const EdgeInsets.fromLTRB(14, 12, 14, 8),
                     child: Column(
                       children: [
-                        if (tab != null && !tab.showHome)
-                          Padding(
-                            padding: const EdgeInsets.fromLTRB(2, 0, 0, 10),
-                            child: Row(
-                              children: [
-                                FaviconView(url: tab.url, size: 37),
-                                const SizedBox(width: 11),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        tab.displayTitle,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: const TextStyle(
-                                          fontSize: 13,
-                                          fontWeight: FontWeight.w600,
-                                        ),
-                                      ),
-                                      const SizedBox(height: 2),
-                                      Text(
-                                        displayUrl(tab.url),
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: TextStyle(
-                                          fontSize: 11,
-                                          color: colors.onSurfaceVariant,
-                                        ),
-                                      ),
-                                    ],
+                        Container(
+                          width: 38,
+                          height: 4,
+                          decoration: BoxDecoration(
+                            color: colors.onSurfaceVariant.withOpacity(0.42),
+                            borderRadius: BorderRadius.circular(4),
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    tab != null && !tab.showHome ? tab.displayTitle : tr('StrasseBrowser'),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
                                   ),
-                                ),
-                                IconButton(
-                                  visualDensity: VisualDensity.compact,
-                                  iconSize: 19,
-                                  tooltip: tr('Partager'),
-                                  icon: const Icon(Icons.share_outlined),
-                                  onPressed: () {
-                                    Navigator.of(context).pop();
-                                    MobileActions.run(parentContext, parentRef, 'share');
-                                  },
-                                ),
-                              ],
+                                  Padding(
+                                    padding: const EdgeInsets.only(top: 3),
+                                    child: Text(
+                                      tab != null && !tab.showHome ? displayUrl(tab.url) : tr('Outils et navigation'),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(fontSize: 11, color: colors.onSurfaceVariant),
+                                    ),
+                                  ),
+                                ],
+                              ),
                             ),
-                          ),
-                        if (tab == null || tab.showHome)
-                          Padding(
-                            padding: const EdgeInsets.fromLTRB(4, 5, 0, 12),
-                            child: Row(
-                              children: [
-                                const Icon(Icons.public_rounded, size: 30),
-                                const SizedBox(width: 12),
-                                Text(
-                                  tr('StrasseBrowser'),
-                                  style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
-                                ),
-                              ],
+                            if (tab != null && !tab.showHome)
+                              IconButton(
+                                visualDensity: VisualDensity.compact,
+                                iconSize: 20,
+                                tooltip: tr('Partager'),
+                                icon: const Icon(Icons.share_outlined),
+                                onPressed: () {
+                                  Navigator.of(context).pop();
+                                  MobileActions.run(parentContext, parentRef, 'share');
+                                },
+                              ),
+                            IconButton(
+                              visualDensity: VisualDensity.compact,
+                              iconSize: 20,
+                              tooltip: tr('Fermer le menu'),
+                              icon: const Icon(Icons.close_rounded),
+                              onPressed: () => Navigator.of(context).pop(),
                             ),
-                          ),
-                        Divider(height: 1, color: colors.onSurface.withOpacity(0.13)),
-                        const SizedBox(height: 5),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        Divider(height: 1, color: colors.onSurface.withOpacity(0.12)),
+                        const SizedBox(height: 8),
                         Expanded(
-                          child: ListView.builder(
-                            padding: EdgeInsets.zero,
+                          child: GridView.builder(
+                            padding: const EdgeInsets.only(bottom: 6),
                             itemCount: items.length,
+                            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                              crossAxisCount: screen.width < 340 ? 3 : 4,
+                              crossAxisSpacing: 4,
+                              mainAxisSpacing: 4,
+                              childAspectRatio: 1.10,
+                            ),
                             itemBuilder: (context, index) {
                               final id = items[index];
-                              final startsSection = const {
-                                'desktop',
-                                'privacy',
-                                'find',
-                                'zoom',
-                                'close',
-                              }.contains(id);
-                              return Column(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  if (startsSection)
-                                    Padding(
-                                      padding: const EdgeInsets.symmetric(vertical: 5),
-                                      child: Divider(
-                                        height: 1,
-                                        color: colors.onSurface.withOpacity(0.13),
-                                      ),
-                                    ),
-                                  _MenuRow(def: kActions[id]!, actionContext: parentContext, actionRef: parentRef),
-                                ],
+                              return _MenuRow(
+                                def: kActions[id]!,
+                                actionContext: parentContext,
+                                actionRef: parentRef,
                               );
                             },
                           ),
@@ -205,9 +169,7 @@ class _MenuPanel extends ConsumerWidget {
                             onPressed: () {
                               Navigator.of(context).pop();
                               Navigator.of(parentContext).push(
-                                MaterialPageRoute<void>(
-                                  builder: (_) => const ToolbarEditorPage(),
-                                ),
+                                MaterialPageRoute<void>(builder: (_) => const ToolbarEditorPage()),
                               );
                             },
                           ),
@@ -229,7 +191,6 @@ class _MenuRow extends ConsumerWidget {
   final ActionDef def;
   final BuildContext actionContext;
   final WidgetRef actionRef;
-
   const _MenuRow({required this.def, required this.actionContext, required this.actionRef});
 
   @override
@@ -237,36 +198,50 @@ class _MenuRow extends ConsumerWidget {
     final enabled = MobileActions.isEnabled(ref, def.id);
     final active = MobileActions.isActive(ref, def.id);
     final colors = Theme.of(context).colorScheme;
+    final dark = Theme.of(context).brightness == Brightness.dark;
 
     return Opacity(
-      opacity: enabled ? 1 : 0.40,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 1),
-        child: Material(
-          color: active ? colors.primary.withOpacity(0.11) : Colors.transparent,
-          borderRadius: BorderRadius.circular(12),
-          child: ListTile(
-            dense: true,
-            minTileHeight: 40,
-            contentPadding: const EdgeInsets.symmetric(horizontal: 8),
-            minLeadingWidth: 27,
-            horizontalTitleGap: 12,
-            leading: Icon(
-              def.icon,
-              size: 20,
-              color: active ? colors.primary : colors.onSurface,
+      opacity: enabled ? 1 : 0.38,
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(15),
+          onTap: enabled
+              ? () async {
+                  Navigator.of(context).pop();
+                  await MobileActions.run(actionContext, actionRef, def.id);
+                }
+              : null,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 4),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Container(
+                  width: 43,
+                  height: 43,
+                  decoration: BoxDecoration(
+                    color: active
+                        ? colors.primary.withOpacity(0.15)
+                        : (dark ? Colors.white.withOpacity(0.07) : const Color(0xFFEDEDF2)),
+                    borderRadius: BorderRadius.circular(15),
+                  ),
+                  alignment: Alignment.center,
+                  child: Icon(def.icon, size: 21, color: active ? colors.primary : colors.onSurface),
+                ),
+                const SizedBox(height: 5),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 1),
+                  child: Text(
+                    tr(def.label),
+                    textAlign: TextAlign.center,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 10.5, height: 1.12, fontWeight: FontWeight.w500),
+                  ),
+                ),
+              ],
             ),
-            title: Text(
-              tr(def.label),
-              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
-            ),
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-            onTap: enabled
-                ? () async {
-                    Navigator.of(context).pop();
-                    await MobileActions.run(actionContext, actionRef, def.id);
-                  }
-                : null,
           ),
         ),
       ),
