@@ -70,10 +70,12 @@ class VaultEnvelopeFileStore {
       await verifiedTemporaryFile.delete();
     }
 
+    var hasVerifiedCopy = false;
     if (await verifiedFile.exists()) {
       if (!await _isReadableDocument(verifiedFile)) {
         await verifiedFile.delete();
       } else {
+        hasVerifiedCopy = true;
         final verifiedBytes = await verifiedFile.readAsBytes();
         final primaryBytes = await file.exists() ? await file.readAsBytes() : null;
         if (primaryBytes == null || !_constantTimeEquals(primaryBytes, verifiedBytes)) {
@@ -88,7 +90,9 @@ class VaultEnvelopeFileStore {
           await protectPath(file.path);
         }
       }
-    } else if (await backupFile.exists()) {
+    }
+
+    if (!hasVerifiedCopy && await backupFile.exists()) {
       final mainIsReadable = await _isReadableDocument(file);
       if (!mainIsReadable) {
         final backupIsReadable = await _isReadableDocument(backupFile);
@@ -100,7 +104,9 @@ class VaultEnvelopeFileStore {
         if (await file.exists()) await file.delete();
         await backupFile.rename(file.path);
       }
-    } else if (!await file.exists() && await temporaryFile.exists()) {
+    } else if (!hasVerifiedCopy &&
+        !await file.exists() &&
+        await temporaryFile.exists()) {
       // A temporary document is never promoted without its completed rename.
       await temporaryFile.delete();
     }
