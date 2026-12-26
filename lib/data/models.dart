@@ -223,7 +223,7 @@ class DownloadItem {
       );
 }
 
-enum ExtensionKind { xpi, userScript, ruleList, builtin }
+enum ExtensionKind { xpi, userScript, ruleList, webExtension, builtin }
 
 class ExtensionInfo {
   final String id;

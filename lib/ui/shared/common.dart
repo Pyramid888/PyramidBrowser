@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart' hide Text;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -7,6 +8,7 @@ import 'package:http/http.dart' as http;
 import '../../core/constants.dart';
 import '../../core/utils.dart';
 import '../../state/browser_notifier.dart';
+import '../../engine/windows/webview2_windows_engine.dart';
 import '../../state/providers.dart';
 import '../../services/i18n.dart';
 
@@ -339,12 +341,65 @@ class ShieldPanel extends ConsumerWidget {
 }
 
 /// Sélecteur de fichier + installation d'une extension (le moteur décide du format accepté).
+Future<bool> _confirmWebView2ExtensionPermissions(BuildContext context, String path) async {
+  final manifest = await WebView2ExtensionPackage.inspect(path);
+  final requested = [...manifest.permissions, ...manifest.hostPermissions];
+  final granted = await showDialog<bool>(
+    context: context,
+    builder: (dialogContext) => AlertDialog(
+      title: Text('Autoriser \${manifest.name} ?'),
+      content: SizedBox(
+        width: 440,
+        child: SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text('Version \${manifest.version}'),
+              if (manifest.description.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                Text(manifest.description),
+              ],
+              const SizedBox(height: 14),
+              const Text('Autorisations demandées', style: TextStyle(fontWeight: FontWeight.w700)),
+              const SizedBox(height: 6),
+              if (requested.isEmpty)
+                const Text('Aucune autorisation supplémentaire déclarée.')
+              else
+                for (final permission in requested)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 2),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Icon(Icons.circle, size: 7),
+                        const SizedBox(width: 8),
+                        Expanded(child: SelectableText(permission)),
+                      ],
+                    ),
+                  ),
+              const SizedBox(height: 12),
+              const Text('Une extension autorisée peut lire ou modifier les pages et les données associées aux sites indiqués. Elle ne sera pas chargée dans l’espace StrasseVault.'),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Refuser')),
+        FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('Autoriser et installer')),
+      ],
+    ),
+  );
+  return granted == true;
+}
+
 Future<void> pickAndInstallExtension(BuildContext context, WidgetRef ref) async {
   final api = ref.read(engineProvider).extensions;
   final r = await FilePicker.platform.pickFiles(type: FileType.custom, allowedExtensions: api.importExtensions);
   final path = r?.files.single.path;
   if (path == null) return;
   try {
+    if (Platform.isWindows && !await _confirmWebView2ExtensionPermissions(context, path)) return;
     await api.installFromFile(path);
     ref.invalidate(extensionsProvider);
     toast(ref, 'Extension installée');
