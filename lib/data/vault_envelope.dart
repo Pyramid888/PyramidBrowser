@@ -102,13 +102,7 @@ class VaultEnvelopeCodec {
 
     final salt = _randomBytes(16);
     final nonce = _randomBytes(12);
-    final passphraseKey = await _deriveWrappingKey(
-      passphrase,
-      salt,
-      memoryKiBOverride: memory,
-      iterationsOverride: rounds,
-      parallelismOverride: lanes,
-    );
+    final passphraseKey = await _deriveWrappingKey(passphrase, salt);
     Uint8List? wrappingKey;
     try {
       wrappingKey = version == 1
@@ -180,7 +174,13 @@ class VaultEnvelopeCodec {
       throw const FormatException('Le secret système StrasseVault est absent ou invalide.');
     }
 
-    final passphraseKey = await _deriveWrappingKey(passphrase, salt);
+    final passphraseKey = await _deriveWrappingKey(
+      passphrase,
+      salt,
+      memoryKiBOverride: memory,
+      iterationsOverride: rounds,
+      parallelismOverride: lanes,
+    );
     Uint8List? wrappingKey;
     List<int>? clear;
     try {
