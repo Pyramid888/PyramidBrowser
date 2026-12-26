@@ -569,7 +569,7 @@ class StrasseEngine(private val activity: MainActivity, messenger: BinaryMesseng
         }
 
         // Never resolve an arbitrary hostname here: only parse numeric literals.
-        if (!host.contains(':') && !host.matches(Regex("[0-9a-fxX.]+"))) return false
+        if (!host.contains(':') && !host.matches(Regex("[0-9.]+"))) return false
         val address = try { InetAddress.getByName(host) } catch (_: Exception) { return false }
         val bytes = address.address
         if (bytes.size == 4) {
