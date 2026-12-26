@@ -651,6 +651,8 @@ class StrasseVault {
 
   /// Déchiffre un fichier scellé uniquement après déverrouillage de StrasseVault.
   /// Chaque bloc AES-GCM possède un nonce aléatoire et un compteur authentifié.
+  /// Déchiffre un fichier scellé uniquement après déverrouillage de StrasseVault.
+  /// Chaque bloc AES-GCM possède un nonce aléatoire et un compteur authentifié.
   static Future<void> restoreFile({
     required File sealedFile,
     required File clearFile,
@@ -664,93 +666,110 @@ class StrasseVault {
       await sealedBackup.rename(sealedFile.path);
     }
 
-    // Une restauration interrompue ne doit jamais laisser un bloc partiellement
-    // déchiffré être réutilisé au prochain démarrage.
     if (await temporary.exists()) {
       await eraseTemporaryFile(temporary);
     }
 
-    // Même un profil créé avant l'activation du coffre doit être scellé.
-    // Si les deux versions existent, la version claire est la dernière écriture
-    // possible après un arrêt brutal et remplace donc l'ancien coffre.
     if (await clearFile.exists()) {
-      await sealFile(clearFile: clearFile, sealedFile: sealedFile, purpose: purpose, rootKeyOverride: rootKeyOverride);
+      await sealFile(
+        clearFile: clearFile,
+        sealedFile: sealedFile,
+        purpose: purpose,
+        rootKeyOverride: rootKeyOverride,
+      );
     }
     if (!await sealedFile.exists()) return;
 
-    final rootKey = rootKeyOverride == null ? requireMasterKey() : Uint8List.fromList(rootKeyOverride);
-    final input = await sealedFile.open();
-    final output = await temporary.open(mode: FileMode.write);
+    final rootKey = rootKeyOverride == null
+        ? requireMasterKey()
+        : Uint8List.fromList(rootKeyOverride);
+    RandomAccessFile? input;
+    RandomAccessFile? output;
     var outputClosed = false;
     var inputClosed = false;
+
     try {
+      input = await sealedFile.open();
+      output = await temporary.open(mode: FileMode.write);
       await protectPath(temporary.path);
-      final magic = await _readExact(input, 7);
+
+      final magic = await _readExact(input!, 7);
       if (ascii.decode(magic) != 'PVFILE1') {
         throw const FormatException('Format de fichier StrasseVault invalide.');
       }
-      final salt = await _readExact(input, 16);
+      final salt = await _readExact(input!, 16);
       final encrypter = await _fileEncrypter(rootKey, salt, purpose);
       var expectedIndex = 0;
       var finished = false;
 
       while (!finished) {
-        final lengthBytes = await _readExact(input, 4);
+        final lengthBytes = await _readExact(input!, 4);
         final length = _readU32(lengthBytes);
-        final iv = await _readExact(input, 12);
+        final iv = await _readExact(input!, 12);
         final encryptedLength = length == 0xffffffff ? 12 + 16 : 8 + length + 16;
         if (encryptedLength < 28 || encryptedLength > 8 + 1024 * 1024 + 16) {
           throw const FormatException('Taille de bloc StrasseVault invalide.');
         }
-        final encryptedBytes = await _readExact(input, encryptedLength);
+        final encryptedBytes = await _readExact(input!, encryptedLength);
         final clear = encrypter.decryptBytes(
           enc.Encrypted(Uint8List.fromList(encryptedBytes)),
           iv: enc.IV(Uint8List.fromList(iv)),
         );
-        if (clear.length < 8 || _readU64(clear.sublist(0, 8)) != expectedIndex) {
-          clear.fillRange(0, clear.length, 0);
-          throw const FormatException('Ordre ou intégrité des blocs StrasseVault invalide.');
-        }
 
-        if (length == 0xffffffff) {
-          if (clear.length != 12 || ascii.decode(clear.sublist(8)) != 'END1') {
-            clear.fillRange(0, clear.length, 0);
-            throw const FormatException('Fin du fichier StrasseVault invalide.');
+        try {
+          if (clear.length < 8 || _readU64(clear.sublist(0, 8)) != expectedIndex) {
+            throw const FormatException('Ordre ou intégrité des blocs StrasseVault invalide.');
           }
-          finished = true;
-        } else {
-          if (clear.length != length + 8) {
-            clear.fillRange(0, clear.length, 0);
-            throw const FormatException('Longueur de bloc StrasseVault invalide.');
+
+          if (length == 0xffffffff) {
+            if (clear.length != 12 || ascii.decode(clear.sublist(8)) != 'END1') {
+              throw const FormatException('Fin du fichier StrasseVault invalide.');
+            }
+            finished = true;
+          } else {
+            if (clear.length != length + 8) {
+              throw const FormatException('Longueur de bloc StrasseVault invalide.');
+            }
+            await output!.writeFrom(clear, 8);
+            expectedIndex++;
           }
-          await output.writeFrom(clear, 8);
-          expectedIndex++;
+        } finally {
+          clear.fillRange(0, clear.length, 0);
         }
-        clear.fillRange(0, clear.length, 0);
       }
 
-      if ((await input.read(1)).isNotEmpty) {
+      if ((await input!.read(1)).isNotEmpty) {
         throw const FormatException('Données inattendues après le fichier StrasseVault.');
       }
-      await output.flush();
-      await output.close();
+      await output!.flush();
+      await output!.close();
       outputClosed = true;
+      await input!.close();
+      inputClosed = true;
+
       if (await clearFile.exists()) await clearFile.delete();
       await temporary.rename(clearFile.path);
       await protectPath(clearFile.path);
       if (await sealedBackup.exists()) await sealedBackup.delete();
     } catch (_) {
-      if (!outputClosed) await output.close();
-      if (!inputClosed) {
-        await input.close();
-        inputClosed = true;
+      if (output != null && !outputClosed) {
+        try {
+          await output.close();
+          outputClosed = true;
+        } catch (_) {}
+      }
+      if (input != null && !inputClosed) {
+        try {
+          await input.close();
+          inputClosed = true;
+        } catch (_) {}
       }
       if (await temporary.exists()) {
-        await eraseTemporaryFile(temporary);
+        try {
+          await eraseTemporaryFile(temporary);
+        } catch (_) {}
       }
 
-      // Une sauvegarde antérieure n'est supprimée qu'après restauration
-      // complète et vérification de l'authentification de chaque bloc.
       if (await sealedBackup.exists()) {
         if (await sealedFile.exists()) await sealedFile.delete();
         await sealedBackup.rename(sealedFile.path);
@@ -763,8 +782,6 @@ class StrasseVault {
         return;
       }
 
-      // Si la protection iOS échoue après renommage, le fichier restauré
-      // reste chiffré avant que l'erreur ne soit remontée.
       if (await clearFile.exists()) {
         try {
           await sealFile(
@@ -777,7 +794,16 @@ class StrasseVault {
       }
       rethrow;
     } finally {
-      if (!inputClosed) await input.close();
+      if (output != null && !outputClosed) {
+        try {
+          await output.close();
+        } catch (_) {}
+      }
+      if (input != null && !inputClosed) {
+        try {
+          await input.close();
+        } catch (_) {}
+      }
       rootKey.fillRange(0, rootKey.length, 0);
     }
   }
@@ -792,44 +818,64 @@ class StrasseVault {
     Uint8List? rootKeyOverride,
   }) async {
     if (!await clearFile.exists()) return;
-    final rootKey = rootKeyOverride == null ? requireMasterKey() : Uint8List.fromList(rootKeyOverride);
-    final salt = _randomBytes(16);
-    final encrypter = await _fileEncrypter(rootKey, salt, purpose);
-    final input = await clearFile.open();
+
+    final rootKey = rootKeyOverride == null
+        ? requireMasterKey()
+        : Uint8List.fromList(rootKeyOverride);
     final temporary = File(sealedFile.path + '.tmp');
     final backup = File(sealedFile.path + '.bak');
-    final output = await temporary.open(mode: FileMode.write);
+    RandomAccessFile? input;
+    RandomAccessFile? output;
     var outputClosed = false;
     var inputClosed = false;
+    var temporaryTouched = false;
+
     try {
+      final salt = _randomBytes(16);
+      final encrypter = await _fileEncrypter(rootKey, salt, purpose);
+      input = await clearFile.open();
+      temporaryTouched = true;
+      output = await temporary.open(mode: FileMode.write);
       await protectPath(temporary.path);
-      await output.writeFrom(ascii.encode('PVFILE1'));
-      await output.writeFrom(salt);
+
+      await output!.writeFrom(ascii.encode('PVFILE1'));
+      await output!.writeFrom(salt);
       var index = 0;
       while (true) {
-        final chunk = await input.read(1024 * 1024);
+        final chunk = await input!.read(1024 * 1024);
         if (chunk.isEmpty) break;
-        final clear = Uint8List.fromList([..._u64(index), ...chunk]);
-        final iv = _randomBytes(12);
-        final encrypted = encrypter.encryptBytes(clear, iv: enc.IV(iv));
-        await output.writeFrom(_u32(chunk.length));
-        await output.writeFrom(iv);
-        await output.writeFrom(encrypted.bytes);
-        clear.fillRange(0, clear.length, 0);
+        try {
+          final clear = Uint8List.fromList([..._u64(index), ...chunk]);
+          try {
+            final iv = _randomBytes(12);
+            final encrypted = encrypter.encryptBytes(clear, iv: enc.IV(iv));
+            await output!.writeFrom(_u32(chunk.length));
+            await output!.writeFrom(iv);
+            await output!.writeFrom(encrypted.bytes);
+          } finally {
+            clear.fillRange(0, clear.length, 0);
+          }
+        } finally {
+          chunk.fillRange(0, chunk.length, 0);
+        }
         index++;
       }
 
       final endMarker = Uint8List.fromList([..._u64(index), ...ascii.encode('END1')]);
-      final endIv = _randomBytes(12);
-      final encryptedEnd = encrypter.encryptBytes(endMarker, iv: enc.IV(endIv));
-      await output.writeFrom(_u32(0xffffffff));
-      await output.writeFrom(endIv);
-      await output.writeFrom(encryptedEnd.bytes);
-      endMarker.fillRange(0, endMarker.length, 0);
-      await output.flush();
-      await output.close();
+      try {
+        final endIv = _randomBytes(12);
+        final encryptedEnd = encrypter.encryptBytes(endMarker, iv: enc.IV(endIv));
+        await output!.writeFrom(_u32(0xffffffff));
+        await output!.writeFrom(endIv);
+        await output!.writeFrom(encryptedEnd.bytes);
+      } finally {
+        endMarker.fillRange(0, endMarker.length, 0);
+      }
+
+      await output!.flush();
+      await output!.close();
       outputClosed = true;
-      await input.close();
+      await input!.close();
       inputClosed = true;
 
       if (await backup.exists()) await backup.delete();
@@ -845,15 +891,38 @@ class StrasseVault {
         rethrow;
       }
     } catch (_) {
-      if (!outputClosed) await output.close();
-      if (await temporary.exists()) await temporary.delete();
+      if (output != null && !outputClosed) {
+        try {
+          await output.close();
+          outputClosed = true;
+        } catch (_) {}
+      }
+      if (input != null && !inputClosed) {
+        try {
+          await input.close();
+          inputClosed = true;
+        } catch (_) {}
+      }
+      if (temporaryTouched && await temporary.exists()) {
+        try {
+          await eraseTemporaryFile(temporary);
+        } catch (_) {}
+      }
       rethrow;
     } finally {
-      if (!inputClosed) await input.close();
+      if (output != null && !outputClosed) {
+        try {
+          await output.close();
+        } catch (_) {}
+      }
+      if (input != null && !inputClosed) {
+        try {
+          await input.close();
+        } catch (_) {}
+      }
       rootKey.fillRange(0, rootKey.length, 0);
     }
   }
-
 
   static void _validatePassphrase(String passphrase) {
     if (passphrase.trim().length < 12) {
