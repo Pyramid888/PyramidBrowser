@@ -86,14 +86,60 @@ class StrasseVault {
     return file;
   }
 
+  static Future<bool> _isReadableVaultDocument(File file) async {
+    if (!await file.exists()) return false;
+    try {
+      final decoded = jsonDecode(await file.readAsString());
+      if (decoded is! Map<String, dynamic> ||
+          decoded['format'] != 'PyramidVault' ||
+          (decoded['version'] != 1 && decoded['version'] != _formatVersion) ||
+          decoded['kdf'] != 'Argon2id') {
+        return false;
+      }
+      final memory = decoded['memoryKiB'];
+      final iterations = decoded['iterations'];
+      final parallelism = decoded['parallelism'];
+      if (memory is! int ||
+          iterations is! int ||
+          parallelism is! int ||
+          memory < 8 * parallelism ||
+          memory > 1024 * 1024 ||
+          iterations < 1 ||
+          iterations > 10 ||
+          parallelism < 1 ||
+          parallelism > 16) {
+        return false;
+      }
+      final salt = base64Decode(decoded['salt'] as String);
+      final nonce = base64Decode(decoded['nonce'] as String);
+      final ciphertext = base64Decode(decoded['ciphertext'] as String);
+      final mac = base64Decode(decoded['mac'] as String);
+      return salt.length == 16 &&
+          nonce.length == 12 &&
+          ciphertext.length == _keyLength &&
+          mac.length == 16;
+    } catch (_) {
+      return false;
+    }
+  }
+
   static Future<void> _recoverVaultFileState(File file) async {
     final backup = File(file.path + '.bak');
     final temporary = File(file.path + '.tmp');
-    if (!await file.exists() && await backup.exists()) {
-      await backup.rename(file.path);
-    } else if (await file.exists() && await backup.exists()) {
-      await backup.delete();
+
+    if (await backup.exists()) {
+      final mainIsValid = await _isReadableVaultDocument(file);
+      if (!mainIsValid) {
+        if (await file.exists()) await file.delete();
+        await backup.rename(file.path);
+      } else {
+        await backup.delete();
+      }
+    } else if (!await file.exists() && await temporary.exists()) {
+      // A temporary document is never promoted without its completed rename.
+      await temporary.delete();
     }
+
     if (await temporary.exists()) await temporary.delete();
   }
 
