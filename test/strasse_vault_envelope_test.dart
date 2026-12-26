@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:strasse_browser/data/vault_envelope.dart';
+import 'package:strasse_browser/data/vault_envelope_file_store.dart';
 
 void main() {
   final codec = VaultEnvelopeCodec(memoryKiB: 4096, iterations: 1, parallelism: 1);
@@ -212,6 +213,146 @@ void main() {
       result.masterKey.fillRange(0, result.masterKey.length, 0);
     }
     expect(jsonEncode(document), snapshot);
+  });
+
+  test('keeps the previous envelope until a later authenticated unlock', () async {
+    final root = await Directory.systemTemp.createTemp('strasse-vault-envelope-store-');
+    addTearDown(() async {
+      if (await root.exists()) await root.delete(recursive: true);
+    });
+
+    final file = File('${root.path}/strasse-vault.pvlt');
+    final key = Uint8List.fromList(List<int>.generate(32, (i) => i * 7 + 3));
+    final device = Uint8List.fromList(List<int>.generate(32, (i) => 255 - i));
+    const previousPhrase = 'previous envelope phrase';
+    const nextPhrase = 'rotated envelope phrase';
+
+    final previous = await codec.wrapMasterKey(
+      key,
+      previousPhrase,
+      deviceSecret: device,
+    );
+    final previousBytes = jsonEncode(previous);
+    await file.writeAsString(previousBytes);
+
+    final next = await codec.wrapMasterKey(
+      key,
+      nextPhrase,
+      deviceSecret: device,
+    );
+    final store = VaultEnvelopeFileStore(
+      file: file,
+      codec: codec,
+      protectPath: (_) async {},
+    );
+
+    await store.writeAndVerify(
+      next,
+      passphrase: nextPhrase,
+      deviceSecret: device,
+      masterKey: key,
+    );
+
+    expect(await file.exists(), isTrue);
+    expect(await store.backupFile.exists(), isTrue);
+    expect(await store.backupFile.readAsString(), previousBytes);
+    expect(jsonDecode(await file.readAsString())['version'], 2);
+
+    final current = await codec.unwrapMasterKey(
+      Map<String, dynamic>.from(jsonDecode(await file.readAsString()) as Map),
+      nextPhrase,
+      deviceSecret: device,
+    );
+    expect(current.masterKey, key);
+    current.masterKey.fillRange(0, current.masterKey.length, 0);
+
+    await store.acknowledgeSuccessfulUnlock();
+    expect(await store.backupFile.exists(), isFalse);
+
+    key.fillRange(0, key.length, 0);
+    device.fillRange(0, device.length, 0);
+  });
+
+  test('does not replace the primary envelope when verification fails', () async {
+    final root = await Directory.systemTemp.createTemp('strasse-vault-envelope-failure-');
+    addTearDown(() async {
+      if (await root.exists()) await root.delete(recursive: true);
+    });
+
+    final file = File('${root.path}/strasse-vault.pvlt');
+    final key = Uint8List.fromList(List<int>.generate(32, (i) => i + 1));
+    final wrongKey = Uint8List.fromList(List<int>.generate(32, (i) => 255 - i));
+    final device = Uint8List.fromList(List<int>.generate(32, (i) => i * 3 + 9));
+    const phrase = 'stable original vault phrase';
+
+    final original = await codec.wrapMasterKey(
+      key,
+      phrase,
+      deviceSecret: device,
+    );
+    final originalBytes = jsonEncode(original);
+    await file.writeAsString(originalBytes);
+
+    final invalidReplacement = await codec.wrapMasterKey(
+      wrongKey,
+      phrase,
+      deviceSecret: device,
+    );
+    final store = VaultEnvelopeFileStore(
+      file: file,
+      codec: codec,
+      protectPath: (_) async {},
+    );
+
+    await expectLater(
+      store.writeAndVerify(
+        invalidReplacement,
+        passphrase: phrase,
+        deviceSecret: device,
+        masterKey: key,
+      ),
+      throwsA(anything),
+    );
+
+    expect(await file.readAsString(), originalBytes);
+    expect(await store.backupFile.exists(), isFalse);
+    expect(await store.temporaryFile.exists(), isFalse);
+
+    key.fillRange(0, key.length, 0);
+    wrongKey.fillRange(0, wrongKey.length, 0);
+    device.fillRange(0, device.length, 0);
+  });
+
+  test('restores a readable previous envelope after a truncated replacement', () async {
+    final root = await Directory.systemTemp.createTemp('strasse-vault-envelope-restore-');
+    addTearDown(() async {
+      if (await root.exists()) await root.delete(recursive: true);
+    });
+
+    final file = File('${root.path}/strasse-vault.pvlt');
+    final key = Uint8List.fromList(List<int>.generate(32, (i) => 31 - i));
+    final device = Uint8List.fromList(List<int>.generate(32, (i) => i + 17));
+    final previous = await codec.wrapMasterKey(
+      key,
+      'recoverable vault phrase',
+      deviceSecret: device,
+    );
+    final previousBytes = jsonEncode(previous);
+    await file.writeAsString('{"interrupted":');
+
+    final store = VaultEnvelopeFileStore(
+      file: file,
+      codec: codec,
+      protectPath: (_) async {},
+    );
+    await store.backupFile.writeAsString(previousBytes);
+    await store.recover();
+
+    expect(await file.readAsString(), previousBytes);
+    expect(await store.backupFile.exists(), isFalse);
+
+    key.fillRange(0, key.length, 0);
+    device.fillRange(0, device.length, 0);
   });
 
 }

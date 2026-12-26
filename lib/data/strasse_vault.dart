@@ -13,6 +13,7 @@ import 'package:local_auth/local_auth.dart';
 
 import 'cipher.dart';
 import 'vault_envelope.dart';
+import 'vault_envelope_file_store.dart';
 
 class StrasseVaultException implements Exception {
   final String message;
@@ -86,66 +87,19 @@ class StrasseVault {
     return file;
   }
 
-  static Future<bool> _isReadableVaultDocument(File file) async {
-    if (!await file.exists()) return false;
-    try {
-      final decoded = jsonDecode(await file.readAsString());
-      if (decoded is! Map<String, dynamic> ||
-          decoded['format'] != 'PyramidVault' ||
-          (decoded['version'] != 1 && decoded['version'] != _formatVersion) ||
-          decoded['kdf'] != 'Argon2id') {
-        return false;
-      }
-      final memory = decoded['memoryKiB'];
-      final iterations = decoded['iterations'];
-      final parallelism = decoded['parallelism'];
-      if (memory is! int ||
-          iterations is! int ||
-          parallelism is! int ||
-          memory < 8 * parallelism ||
-          memory > 1024 * 1024 ||
-          iterations < 1 ||
-          iterations > 10 ||
-          parallelism < 1 ||
-          parallelism > 16) {
-        return false;
-      }
-      final salt = base64Decode(decoded['salt'] as String);
-      final nonce = base64Decode(decoded['nonce'] as String);
-      final ciphertext = base64Decode(decoded['ciphertext'] as String);
-      final mac = base64Decode(decoded['mac'] as String);
-      return salt.length == 16 &&
-          nonce.length == 12 &&
-          ciphertext.length == _keyLength &&
-          mac.length == 16;
-    } catch (_) {
-      return false;
-    }
-  }
+  static VaultEnvelopeFileStore _envelopeStore(File file) =>
+      VaultEnvelopeFileStore(
+        file: file,
+        codec: VaultEnvelopeCodec(
+          memoryKiB: _memoryKiB,
+          iterations: _iterations,
+          parallelism: _parallelism,
+        ),
+        protectPath: protectPath,
+      );
 
-  static Future<void> _recoverVaultFileState(File file) async {
-    final backup = File(file.path + '.bak');
-    final temporary = File(file.path + '.tmp');
-
-    if (await backup.exists()) {
-      final mainIsReadable = await _isReadableVaultDocument(file);
-      if (!mainIsReadable) {
-        final backupIsReadable = await _isReadableVaultDocument(backup);
-        if (!backupIsReadable) {
-          throw const StrasseVaultException(
-            'Le coffre principal et sa sauvegarde sont illisibles. Les fichiers de récupération ont été conservés.',
-          );
-        }
-        if (await file.exists()) await file.delete();
-        await backup.rename(file.path);
-      }
-    } else if (!await file.exists() && await temporary.exists()) {
-      // A temporary document is never promoted without its completed rename.
-      await temporary.delete();
-    }
-
-    if (await temporary.exists()) await temporary.delete();
-  }
+  static Future<void> _recoverVaultFileState(File file) =>
+      _envelopeStore(file).recover();
 
   static Future<bool> hasExistingVault() async {
     final file = await _file();
@@ -173,69 +127,13 @@ class StrasseVault {
     required String passphrase,
     required Uint8List deviceSecret,
     required List<int> masterKey,
-  }) async {
-    final temporary = File(file.path + '.tmp');
-    final backup = File(file.path + '.bak');
-
-    try {
-      if (await temporary.exists()) await temporary.delete();
-      await temporary.create(recursive: true);
-      await protectPath(temporary.path);
-      await temporary.writeAsString(jsonEncode(document), flush: true);
-
-      final dynamic decoded = jsonDecode(await temporary.readAsString());
-      if (decoded is! Map<String, dynamic> ||
-          decoded['format'] != VaultEnvelopeCodec.formatName ||
-          decoded['version'] != _formatVersion) {
-        throw const StrasseVaultException('Écriture du coffre incomplète.');
-      }
-
-      final verified = await VaultEnvelopeCodec(
-        memoryKiB: _memoryKiB,
-        iterations: _iterations,
-        parallelism: _parallelism,
-      ).unwrapMasterKey(
-        decoded,
-        passphrase,
+  }) =>
+      _envelopeStore(file).writeAndVerify(
+        document,
+        passphrase: passphrase,
         deviceSecret: deviceSecret,
+        masterKey: masterKey,
       );
-      try {
-        if (!_constantTimeEquals(verified.masterKey, masterKey)) {
-          throw const StrasseVaultException(
-            'La vérification cryptographique du nouveau coffre a échoué.',
-          );
-        }
-      } finally {
-        verified.masterKey.fillRange(0, verified.masterKey.length, 0);
-      }
-
-      if (await backup.exists()) await backup.delete();
-      if (await file.exists()) await file.rename(backup.path);
-
-      try {
-        await temporary.rename(file.path);
-        await protectPath(file.path);
-      } catch (_) {
-        if (await file.exists()) await file.delete();
-        if (await backup.exists()) await backup.rename(file.path);
-        rethrow;
-      }
-
-      try {
-        if (await backup.exists()) await backup.delete();
-      } catch (_) {
-        // The authenticated primary file is already committed. Keep the backup
-        // for the next successful unlock if cleanup cannot be completed.
-      }
-    } catch (_) {
-      if (await temporary.exists()) {
-        try {
-          await temporary.delete();
-        } catch (_) {}
-      }
-      rethrow;
-    }
-  }
 
   static Future<bool> canUseBiometrics() async {
     if (!Platform.isAndroid && !Platform.isIOS && !Platform.isWindows) {
@@ -443,12 +341,9 @@ class StrasseVault {
       if (_lockEpoch != generation) {
         throw const StrasseVaultException('Le déverrouillage a été interrompu par un verrouillage.');
       }
-      final backup = File(file.path + '.bak');
-      try {
-        if (await backup.exists()) await backup.delete();
-      } catch (_) {
-        // A failed cleanup must not invalidate an authenticated unlock.
-      }
+      // Only a successful authenticated unlock acknowledges the new primary
+      // envelope and retires its previous copy.
+      await _envelopeStore(file).acknowledgeSuccessfulUnlock();
       if (_lockEpoch != generation) {
         throw const StrasseVaultException('Le déverrouillage a été interrompu par un verrouillage.');
       }
