@@ -53,4 +53,23 @@ post_install do |installer|
       ]
     end
   end
+
+  # Force the SQLCipher framework to be linked by the Runner application.
+  # This must be the first linker option so it wins over system SQLite linkage.
+  installer.aggregate_targets.each do |aggregate_target|
+    user_project = aggregate_target.user_project
+    next unless user_project
+
+    runner_target = user_project.native_targets.find { |native_target| native_target.name == 'Runner' }
+    next unless runner_target
+
+    runner_target.build_configurations.each do |config|
+      flags = config.build_settings['OTHER_LDFLAGS'] || ['$(inherited)']
+      flags = [flags] unless flags.is_a?(Array)
+      flags = flags.reject { |flag| flag == '-framework' || flag == 'SQLCipher' }
+      config.build_settings['OTHER_LDFLAGS'] = ['-framework', 'SQLCipher'] + flags
+    end
+
+    user_project.save
+  end
 end
