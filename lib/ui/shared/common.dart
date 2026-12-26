@@ -347,7 +347,7 @@ Future<bool> _confirmWebView2ExtensionPermissions(BuildContext context, String p
   final granted = await showDialog<bool>(
     context: context,
     builder: (dialogContext) => AlertDialog(
-      title: Text('Autoriser \${manifest.name} ?'),
+      title: Text('Autoriser ' + manifest.name + ' ?'),
       content: SizedBox(
         width: 440,
         child: SingleChildScrollView(
@@ -355,7 +355,7 @@ Future<bool> _confirmWebView2ExtensionPermissions(BuildContext context, String p
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text('Version \${manifest.version}'),
+              Text('Version ' + manifest.version),
               if (manifest.description.isNotEmpty) ...[
                 const SizedBox(height: 8),
                 Text(manifest.description),

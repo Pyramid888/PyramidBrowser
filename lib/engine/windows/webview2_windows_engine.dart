@@ -817,7 +817,7 @@ class _WindowsExtensionApi implements ExtensionApi {
     if (environment == null) {
       throw StateError('Le profil WebView2 standard n’est pas prêt.');
     }
-    return MethodChannel('$_channelPrefix\${environment.id}');
+    return MethodChannel('$_channelPrefix' + environment.id);
   }
 
   Future<dynamic> _invoke(String action, [Map<String, dynamic> arguments = const {}]) {
@@ -940,7 +940,7 @@ class WebView2ExtensionPackage {
       await destination.delete(recursive: true);
     }
 
-    final staging = Directory(p.join(extensionRoot.path, '.$digest-\${DateTime.now().microsecondsSinceEpoch}.tmp'));
+    final staging = Directory(p.join(extensionRoot.path, '.$digest-' + DateTime.now().microsecondsSinceEpoch.toString() + '.tmp'));
     await staging.create(recursive: true);
     try {
       for (final entry in entries) {
@@ -1021,7 +1021,7 @@ class WebView2ExtensionPackage {
   }
 
   static String _safeArchivePath(String raw) {
-    final normalized = raw.replaceAll('\\\\', '/');
+    final normalized = raw.replaceAll('\\', '/');
     if (normalized.startsWith('/') ||
         RegExp(r'^[A-Za-z]:').hasMatch(normalized) ||
         normalized.split('/').contains('..')) {
