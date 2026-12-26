@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:collection';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -665,18 +666,6 @@ class WebView2WindowsEngine implements BrowserEngineController {
     final rules = _config?.adblock == true ? _config?.rules : null;
     final isRuleHost = rules?.domains.any((domain) => host == domain || host.endsWith('.$domain')) ?? false;
     final fullUrl = uri.toString().toLowerCase();
-    final extension = p.extension(uri.path).toLowerCase();
-    final isRemoteFont = const {'.woff', '.woff2', '.ttf', '.otf', '.eot'}.contains(extension);
-    if (_config?.isolationMode == true && isRemoteFont) {
-      return WebResourceResponse(
-        contentType: 'text/plain',
-        contentEncoding: 'utf-8',
-        data: Uint8List(0),
-        headers: const {'content-type': 'text/plain', 'cache-control': 'no-store'},
-        statusCode: 403,
-        reasonPhrase: 'Remote fonts blocked by StrasseBrowser isolation mode',
-      );
-    }
     final isRulePattern = rules?.patterns.any((pattern) => fullUrl.contains(pattern.toLowerCase())) ?? false;
     if (!isLocalDestination && !isIsolationFont && !isPrivacyHost && !isRuleHost && !isRulePattern) return null;
     if (_blockedNoticeHost != host) {
@@ -780,7 +769,7 @@ class _WebView2TabView extends StatelessWidget {
       webViewEnvironment: tab.environment,
       keepAlive: tab.keepAlive,
       initialUrlRequest: tab.url.isEmpty ? null : URLRequest(url: WebUri(tab.url)),
-      initialUserScripts: engine._initialUserScripts(),
+      initialUserScripts: UnmodifiableListView<UserScript>(engine._initialUserScripts()),
       initialSettings: InAppWebViewSettings(
         javaScriptEnabled: true,
         isInspectable: false,
