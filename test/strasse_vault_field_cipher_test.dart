@@ -85,7 +85,6 @@ void main() {
     final second = FieldCipher.create(secondRoot);
 
     final firstValue = first.encrypt('same secret');
-    expect(second.decrypt(firstValue), isNot('same secret'));
     expect(() => second.decrypt(firstValue), throwsFormatException);
 
     first.dispose();
