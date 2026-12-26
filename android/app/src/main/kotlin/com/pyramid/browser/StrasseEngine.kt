@@ -253,21 +253,19 @@ class StrasseEngine(private val activity: MainActivity, messenger: BinaryMesseng
                 permissions: Array<String>,
                 origins: Array<String>,
                 dataCollectionPermissions: Array<String>
-            ): GeckoResult<WebExtension.PermissionPromptResponse> {
-                val prompt = extensionPermissionPrompt(
+            ): GeckoResult<WebExtension.PermissionPromptResponse> =
+                extensionPermissionPrompt(
                     extension.id,
                     permissions,
                     origins,
                     dataCollectionPermissions
+                ).then(
+                    GeckoResult.OnValueListener<Boolean, WebExtension.PermissionPromptResponse> { allowed ->
+                        GeckoResult.fromValue(
+                            WebExtension.PermissionPromptResponse(allowed, allowed, allowed)
+                        )
+                    }
                 )
-                val response = GeckoResult<WebExtension.PermissionPromptResponse>()
-                prompt.then { allowed ->
-                    response.complete(
-                        WebExtension.PermissionPromptResponse(allowed, allowed, allowed)
-                    )
-                }
-                return response
-            }
 
             override fun onOptionalPrompt(
                 extension: WebExtension,
