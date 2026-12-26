@@ -921,7 +921,24 @@ public class StrasseWebkitPlugin: NSObject, FlutterPlugin, FlutterStreamHandler 
                     let matches = (meta["matches"] as? [String]) ?? [".*"]
                     let wrapped = "(function(){var __m=\(jsArray(matches));if(!__m.some(function(r){return new RegExp(r).test(location.href)}))return;\n\(src)\n})();"
                     let atStart = (meta["runAt"] as? String) == "start"
-                    uc.addUserScript(WKUserScript(source: wrapped, injectionTime: atStart ? .atDocumentStart : .atDocumentEnd, forMainFrameOnly: true))
+                    if #available(iOS 14.0, *) {
+                        uc.addUserScript(
+                            WKUserScript(
+                                source: wrapped,
+                                injectionTime: atStart ? .atDocumentStart : .atDocumentEnd,
+                                forMainFrameOnly: true,
+                                in: .defaultClient
+                            )
+                        )
+                    } else {
+                        uc.addUserScript(
+                            WKUserScript(
+                                source: wrapped,
+                                injectionTime: atStart ? .atDocumentStart : .atDocumentEnd,
+                                forMainFrameOnly: true
+                            )
+                        )
+                    }
                 }
             }
             for (id, list) in extRuleLists where isEnabled(id) { uc.add(list) }

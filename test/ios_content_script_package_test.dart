@@ -78,6 +78,33 @@ void main() {
     );
   });
 
+  test('rejects content scripts that request the page main world', () async {
+    final root = await Directory.systemTemp.createTemp('strasse-ios-extension-world-');
+    addTearDown(() async {
+      if (await root.exists()) await root.delete(recursive: true);
+    });
+    final zip = await makeZip(root, {
+      'manifest.json': jsonEncode({
+        'manifest_version': 3,
+        'name': 'Main world extension',
+        'version': '1.0',
+        'content_scripts': [
+          {
+            'matches': ['https://example.com/*'],
+            'js': ['content.js'],
+            'world': 'MAIN',
+          },
+        ],
+      }),
+      'content.js': 'console.log("main world");',
+    });
+
+    await expectLater(
+      IosContentScriptPackage.convertZip(zip.path),
+      throwsA(isA<UnsupportedError>()),
+    );
+  });
+
   test('rejects extension resources that escape the archive root', () async {
     final root = await Directory.systemTemp.createTemp('strasse-ios-extension-path-');
     addTearDown(() async {

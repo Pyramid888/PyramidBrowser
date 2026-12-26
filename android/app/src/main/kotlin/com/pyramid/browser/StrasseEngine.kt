@@ -614,8 +614,12 @@ class StrasseEngine(private val activity: MainActivity, messenger: BinaryMesseng
             }
             val parts = host.split('.')
             if (parts.size != 4) return true
-            val values = parts.map { it.toIntOrNull() ?: return true }
-            if (values.any { it !in 0..255 }) return true
+            val values = IntArray(4)
+            for (index in parts.indices) {
+                val value = parts[index].toIntOrNull() ?: return true
+                if (value !in 0..255) return true
+                values[index] = value
+            }
             return isNonPublicIpv4(ByteArray(4) { values[it].toByte() })
         }
 

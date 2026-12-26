@@ -95,7 +95,7 @@ class IosContentScriptPackage {
 
     final rawScripts = manifest['content_scripts'];
     if (rawScripts is! List || rawScripts.isEmpty) {
-      throw const UnsupportedError(
+      throw UnsupportedError(
         'Cette extension ne contient aucun content_script compatible avec WKWebView.',
       );
     }
@@ -127,12 +127,13 @@ class IosContentScriptPackage {
       }
       final script = rawScript;
       if (script['all_frames'] == true ||
+          (script['world'] != null && script['world'] != 'ISOLATED') ||
           script['match_about_blank'] == true ||
           script['match_origin_as_fallback'] == true ||
           (script['exclude_matches'] is List && (script['exclude_matches'] as List).isNotEmpty) ||
           (script['include_globs'] is List && (script['include_globs'] as List).isNotEmpty) ||
           (script['exclude_globs'] is List && (script['exclude_globs'] as List).isNotEmpty)) {
-        throw const UnsupportedError(
+        throw UnsupportedError(
           'Cette extension utilise des règles de ciblage de frames ou d’exclusion non disponibles dans le mode iOS.',
         );
       }
@@ -163,7 +164,7 @@ class IosContentScriptPackage {
       }
       final normalizedRunAt = requestedRunAt == 'document_start' ? 'start' : 'end';
       if (runAt != null && runAt != normalizedRunAt) {
-        throw const UnsupportedError(
+        throw UnsupportedError(
           'Les scripts de cette archive demandent des moments d’injection différents.',
         );
       }
