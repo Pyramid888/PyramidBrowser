@@ -312,9 +312,10 @@ class KeyVault {
 class FieldCipher {
   bool enabled;
   enc.Encrypter? _encrypter;
+  Uint8List? _keyBytes;
   static final Random _random = Random.secure();
 
-  FieldCipher._(this.enabled, this._encrypter);
+  FieldCipher._(this.enabled, this._encrypter, this._keyBytes);
 
   factory FieldCipher.create(Uint8List key) {
     if (key.length != 32) {
@@ -324,11 +325,14 @@ class FieldCipher {
     final encrypter = enc.Encrypter(
       enc.AES(enc.Key(keyCopy), mode: enc.AESMode.gcm),
     );
-    return FieldCipher._(true, encrypter);
+    return FieldCipher._(true, encrypter, keyCopy);
   }
 
   void dispose() {
     enabled = false;
+    final key = _keyBytes;
+    if (key != null) key.fillRange(0, key.length, 0);
+    _keyBytes = null;
     _encrypter = null;
   }
 
