@@ -1,97 +1,98 @@
 # StrasseBrowser
 
-**StrasseBrowser** est un navigateur web pour Android, iOS et Windows. Il réunit la navigation par onglets, les outils de lecture et les principales fonctions de confidentialité dans une interface adaptée aux téléphones et aux ordinateurs.
+**StrasseBrowser** est un navigateur web pour Android, iOS et Windows. Il regroupe les onglets, les favoris, les outils de lecture et les protections de confidentialité dans une interface adaptée au téléphone comme au PC.
 
 ## Télécharger
 
-Les versions publiées et les paquets disponibles sont accessibles depuis la page des versions du projet.
-
 - [Versions et téléchargements StrasseBrowser](https://github.com/Pyramid888/StrasseBrowser/releases)
-- [Fichiers des dernières compilations](https://github.com/Pyramid888/StrasseBrowser/actions)
+- [Dernières compilations et artefacts de test](https://github.com/Pyramid888/StrasseBrowser/actions)
 
 | Appareil | Format | Installation |
 |---|---|---|
-| Android | APK | Télécharger le fichier puis l'ouvrir sur l'appareil. Autoriser l'installation de cette application lorsque Android le demande. |
-| iPhone et iPad | IPA | Nécessite une méthode de signature et d'installation compatible avec iOS. |
+| Android | APK universel | Télécharger le fichier puis l'ouvrir sur l'appareil. Autoriser l'installation de cette application lorsque Android le demande. |
+| iPhone et iPad | IPA non signée | Nécessite une méthode de signature et d'installation compatible avec iOS. Un IPA non signé n'est pas installable directement depuis l'App Store. |
 | Windows | Installeur EXE | Télécharger puis lancer l'installeur. |
-| Windows | Archive ZIP | Extraire le dossier avant de lancer l'application. |
+| Windows | Archive ZIP | Extraire le dossier puis lancer StrasseBrowser.exe. |
 
-La disponibilité d'un paquet dépend des versions effectivement publiées. Un fichier IPA non signé ne peut pas être installé directement comme une application signée depuis l'App Store.
+La disponibilité des paquets dépend de la dernière compilation publiée. Les artefacts GitHub Actions sont destinés aux tests ; les versions stables se trouvent dans Releases.
 
-## Fonctionnalités
+## Interface
 
-### Navigation
+### Windows
 
-- Navigation par onglets, groupes et conteneurs.
+L'interface de bureau reprend certains choix visuels de Firefox Nova (Firefox 157) sans copier ses ressources : onglets-bulles arrondis, sélection légèrement surélevée, champ d'adresse incurvé, boutons ronds, surfaces mauves discrètes et palette chaude en thème clair comme sombre. La barre latérale, les onglets verticaux, les groupes, l'écran partagé et les raccourcis clavier restent disponibles.
+
+Le **mode compact** réduit la hauteur des onglets et de la barre d'outils pour laisser plus de place aux pages web. Il est activable dans Paramètres > Affichage.
+
+### Android et iOS
+
+L'interface mobile privilégie les commandes accessibles au pouce, dans l'esprit de Samsung Internet : barre de navigation inférieure flottante, accès rapide au retour, à l'avance, à l'accueil, aux favoris, aux onglets et au menu, ainsi qu'un panneau d'outils en grille. Les actions affichées dans la barre et le menu sont personnalisables.
+
+Dans Paramètres > Affichage, la barre d'adresse peut rester en bas ou être déplacée en haut. Le balayage horizontal sur la barre inférieure permet de passer d'un onglet à l'autre. Le gestionnaire d'onglets propose plusieurs présentations.
+
+## Navigation
+
+- Onglets, groupes, conteneurs et restauration de session.
 - Gestionnaire d'onglets en grille, liste et pile sur mobile.
 - Barre latérale, onglets verticaux et affichage partagé sur Windows.
-- Historique, favoris, collections et téléchargements.
-- Suggestions de recherche et plusieurs moteurs de recherche.
-- Mode Lecteur, traduction et lecture à voix haute.
-- Affichage mobile ou version ordinateur des sites.
-- Outils de recherche dans la page, impression et export PDF.
+- Historique, favoris, collections, notes et téléchargements.
+- Suggestions de recherche, moteurs configurables et accès rapide.
+- Mode Lecteur, traduction, lecture à voix haute, impression et export PDF.
+- Version ordinateur des sites, recherche dans la page et lecture vidéo.
+- Raccourcis clavier sur Windows et barre d'outils personnalisable sur mobile.
 
-### Confidentialité
+## Confidentialité et sécurité
 
-- Blocage des publicités et de nombreux traqueurs.
-- Navigation HTTPS uniquement.
-- Anti-fingerprinting et gestion des autorisations par site.
-- Filtrage des destinations locales, privées et de plusieurs plages IPv4/IPv6 spéciales sur Android, iOS et Windows.
-- Profils de navigation séparés et Mode Secret.
-- Verrouillage automatique du coffre après cinq minutes d'inactivité ou lorsque l'application passe en arrière-plan.
+- Filtrage publicitaire et anti-traqueurs fondé sur les listes installées.
+- Navigation HTTPS uniquement et protections contre plusieurs formes de fingerprinting.
+- Autorisations de site et gestion des cookies selon les possibilités du moteur.
+- Profils de navigation séparés, conteneurs et sessions privées non persistantes.
+- Verrouillage automatique de StrasseVault après cinq minutes d'inactivité ou lorsque l'application passe en arrière-plan.
 
 ### StrasseVault
 
-StrasseBrowser possède deux espaces de stockage distincts :
+StrasseBrowser sépare le stockage standard de l'espace privé :
 
-- **Mode Standard** : ouverture habituelle du navigateur sans phrase secrète. Les données standard utilisent une clé aléatoire protégée par le stockage sécurisé du système et une base SQLCipher indépendante.
-- **StrasseVault** : espace privé distinct pour les onglets sensibles, les mots de passe, les favoris secrets et les téléchargements scellés. Son accès est protégé par une phrase secrète dérivée avec Argon2id et peut être associé à la biométrie ou à l'authentification système lorsque la plateforme le permet.
+- **Mode Standard** : ouverture habituelle, sans phrase secrète. Les données utilisent une clé aléatoire protégée par le stockage sécurisé du système et une base SQLCipher indépendante.
+- **StrasseVault** : espace distinct pour les onglets privés, mots de passe, favoris secrets et téléchargements scellés. La clé maître est protégée par une phrase secrète dérivée avec Argon2id et peut être déverrouillée par biométrie ou authentification système lorsque la plateforme le permet.
 
-Verrouiller StrasseVault ferme ses services privés, scelle sa base et efface la copie de clé conservée par l'application. La suppression d'un fichier ne peut toutefois pas garantir l'effacement physique de tous ses blocs sur un SSD, dans les sauvegardes ou dans les instantanés du système.
+Les écritures de l'enveloppe de clé sont vérifiées avant remplacement. La sauvegarde de l'enveloppe précédente est conservée jusqu'à un déverrouillage réussi du nouveau document ; en cas d'interruption ou de document tronqué, le mécanisme de récupération tente de restaurer la copie précédente. Le verrouillage ferme les services privés, scelle la base et efface les copies de clé conservées en mémoire par l'application.
+
+La suppression d'un fichier ne garantit toutefois pas l'effacement physique de tous ses blocs sur un SSD, dans les sauvegardes ou dans les instantanés du système.
 
 ### Mode Isolement
 
-Le bouton Bouclier de la barre d'adresse permet d'activer ou de désactiver le Mode Isolement en navigation standard. StrasseVault le force automatiquement.
+Le bouton Bouclier permet d'activer le Mode Isolement en navigation standard ; StrasseVault le force automatiquement. Les restrictions dépendent du moteur :
 
-Les restrictions dépendent des possibilités de chaque moteur :
+- **Android — GeckoView** : restrictions sur JIT JavaScript, WebGL, WebRTC, plusieurs interfaces de capteurs et les autorisations accordées aux pages. Le filtre Shield intégré reste actif dans le coffre.
+- **iOS — WKWebView** : blocage de plusieurs interfaces web, de WebGL/WebRTC et des accès médias par scripts et règles WebKit. WKWebView ne fournit pas de commande publique équivalente pour désactiver son JIT.
+- **Windows — WebView2** : environnements séparés pour les onglets secrets, avec restrictions de démarrage sur JIT, WebGL, polices distantes et trafic WebRTC UDP. Certaines options moteur ne peuvent être appliquées qu'à la création d'un environnement ; les protections de page sont appliquées séparément.
 
-- **Android — GeckoView** : désactivation des moteurs JIT JavaScript, de WebGL et de WebRTC, ainsi que de plusieurs interfaces de capteurs et périphériques.
-- **iOS — WKWebView** : blocage de WebGL, de WebRTC, des accès médias et de plusieurs interfaces de capteurs par scripts de page et règles WebKit. WKWebView ne fournit pas de commande publique équivalente pour désactiver son JIT.
-- **Windows — WebView2** : désactivation de JIT, WebGL et du trafic WebRTC UDP dans les environnements créés en mode isolé, avec blocage complémentaire des API de page et des polices web distantes. Lorsqu'il est activé dans une session standard déjà ouverte, les restrictions de page prennent effet immédiatement ; les options de démarrage du moteur prennent effet à la prochaine création de l'environnement, notamment au prochain démarrage du navigateur.
+Le filtre réseau refuse les hôtes locaux connus et de nombreuses plages IPv4/IPv6 non publiques lorsque leur adresse est directement présente dans l'URL. Il ne contrôle pas uniformément chaque résolution DNS, redirection et sous-ressource effectuée par les trois moteurs. Il ne constitue donc **pas une protection complète contre le DNS rebinding** et ne remplace pas un pare-feu système ou un proxy réseau appliquant la politique à chaque requête.
 
-Le filtrage réseau bloque les noms locaux connus, les adresses de bouclage, les plages privées, les plages partagées et plusieurs préfixes réservés IPv4/IPv6. Il vérifie le nom ou l’adresse présents dans l’URL ; il ne valide pas l’adresse IP finalement utilisée après résolution DNS et ne protège donc pas contre toutes les formes de DNS rebinding. Il ne remplace pas un pare-feu système.
+## Extensions
 
-### Extensions
+La compatibilité est différente selon le moteur :
 
-La compatibilité dépend du moteur web utilisé :
-
-| Plateforme | Formats et fonctions |
+| Plateforme | Formats et limites |
 |---|---|
-| Android — GeckoView | WebExtensions Firefox, notamment les modules XPI pris en charge par GeckoView, avec validation des autorisations. |
-| Windows — WebView2 | Extensions Chromium Manifest V3 depuis un dossier décompressé ou une archive ZIP. Les fichiers CRX et XPI ne sont pas importés directement. |
-| iOS — WKWebView | Scripts utilisateurs .js limités par @match ou @include, listes de règles WebKit JSON et sous-ensemble statique de content_scripts convertis depuis ZIP. Les services d’arrière-plan, API privilégiées, permissions d’extension, fenêtres contextuelles et extensions Firefox/Chromium complètes ne sont pas pris en charge. |
+| Android — GeckoView | WebExtensions Firefox et modules XPI pris en charge par GeckoView, avec contrôle des autorisations. |
+| Windows — WebView2 | Extensions Chromium Manifest V3 depuis un dossier décompressé ou une archive ZIP. Les CRX et XPI ne sont pas importés directement. |
+| iOS — WKWebView | Scripts utilisateurs .js, listes de règles WebKit et sous-ensemble statique de scripts de contenu convertis depuis ZIP. Les services d'arrière-plan, API privilégiées, fenêtres contextuelles et extensions Firefox/Chromium complètes ne sont pas pris en charge. |
 
-Sur les versions antérieures à iOS 17, les conteneurs secondaires utilisent un stockage temporaire isolé : WKWebView ne permet pas d'y créer plusieurs profils persistants indépendants.
+Les extensions tierces sont réservées à l'espace standard ; elles ne sont pas injectées dans les onglets StrasseVault. Le filtre Shield intégré reste actif dans le coffre. Sur Windows, WebView2 ne fournit pas toutes les interfaces natives d'un navigateur complet pour les boutons et fenêtres contextuelles d'extensions.
 
-Les extensions tierces sont limitées à l'espace standard. Elles ne sont pas injectées dans les onglets StrasseVault ; leur gestion est bloquée pendant qu'un espace privé est ouvert. Le filtre de sécurité intégré reste actif dans le coffre. Sur Windows, WebView2 ne fournit pas les éléments d'interface d'un navigateur complet pour les boutons et fenêtres contextuelles d'extensions.
+## Limites par plateforme
 
-## Utilisation
-
-Au démarrage normal, StrasseBrowser ouvre directement le Mode Standard. L'espace StrasseVault se déverrouille séparément au moment où il est utilisé.
-
-Sur mobile, la barre d'adresse et les commandes de navigation sont placées au bas de l'écran. Le compteur d'onglets ouvre le gestionnaire d'onglets ; un appui prolongé crée un nouvel onglet. Un balayage horizontal sur la barre inférieure permet de passer rapidement d'un onglet à l'autre.
-
-Sur Windows, les onglets et la barre de navigation restent en haut de la fenêtre. La barre latérale donne accès aux onglets, à l'historique et aux favoris. Les raccourcis clavier disponibles sont indiqués dans les menus.
+Les moteurs ne proposent pas les mêmes API. Certaines fonctions de WebKit sur iOS, les options de démarrage de WebView2 sur Windows et les API d'extensions sur mobile sont donc limitées ou différentes. Les builds automatisés valident la compilation et les tests logiciels, mais ne remplacent pas une validation manuelle sur chaque modèle d'appareil et chaque version du système.
 
 ## Aide et signalement
 
-Pour signaler un problème ou proposer une amélioration :
-
 - [Signaler un bug](https://github.com/Pyramid888/StrasseBrowser/issues/new)
 - [Consulter les problèmes connus](https://github.com/Pyramid888/StrasseBrowser/issues)
-- [Consulter le dépôt du projet](https://github.com/Pyramid888/StrasseBrowser)
+- [Consulter le dépôt](https://github.com/Pyramid888/StrasseBrowser)
 
-Lors d'un signalement, indiquez le type d'appareil, la version du système, la version de StrasseBrowser et les étapes permettant de reproduire le problème. Ne publiez jamais de mot de passe, de phrase secrète, de jeton ou de clé privée.
+Lors d'un signalement, indiquez l'appareil, la version du système, la version de StrasseBrowser et les étapes pour reproduire le problème. Ne publiez jamais de mot de passe, de phrase secrète, de jeton ou de clé privée.
 
 ## Logiciels tiers
 

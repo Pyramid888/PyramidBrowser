@@ -477,7 +477,9 @@ class _DesktopHomeState extends ConsumerState<_DesktopHome> {
         gradient: LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: dark ? [const Color(0xFF2A1B52), const Color(0xFF1C1B22)] : [const Color(0xFFF3EEFF), Colors.white],
+          colors: dark
+              ? [const Color(0xFF30243D), const Color(0xFF19171F)]
+              : [const Color(0xFFEDE6F4), const Color(0xFFFAF8FC)],
         ),
       ),
       child: Center(
@@ -490,16 +492,27 @@ class _DesktopHomeState extends ConsumerState<_DesktopHome> {
               const SizedBox(height: 18),
               Material(
                 elevation: 3,
-                borderRadius: BorderRadius.circular(30),
-                color: dark ? StrasseColors.toolbarDark : Colors.white,
+                borderRadius: BorderRadius.circular(24),
+                color: dark ? StrasseColors.desktopFieldDark : Colors.white,
                 child: TextField(
                   controller: _c,
                   textInputAction: TextInputAction.search,
                   decoration: InputDecoration(
                     hintText: 'Rechercher avec ${engine.name} ou saisir une adresse',
                     prefixIcon: const Icon(Icons.search_rounded),
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(30), borderSide: BorderSide.none),
-                    contentPadding: const EdgeInsets.symmetric(vertical: 18),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(24),
+                      borderSide: BorderSide(
+                        color: dark ? Colors.white.withOpacity(0.08) : const Color(0xFFE4DDEB),
+                      ),
+                    ),
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(24),
+                      borderSide: BorderSide(
+                        color: dark ? Colors.white.withOpacity(0.08) : const Color(0xFFE4DDEB),
+                      ),
+                    ),
+                    contentPadding: const EdgeInsets.symmetric(vertical: 16),
                   ),
                   onSubmitted: (v) => ref.read(browserProvider.notifier).navigate(v),
                 ),
