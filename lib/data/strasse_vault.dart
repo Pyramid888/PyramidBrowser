@@ -728,6 +728,7 @@ class StrasseVault {
     final backup = File(sealedFile.path + '.bak');
     final output = await temporary.open(mode: FileMode.write);
     var outputClosed = false;
+    var inputClosed = false;
     try {
       await protectPath(temporary.path);
       await output.writeFrom(ascii.encode('PVFILE1'));
@@ -756,6 +757,8 @@ class StrasseVault {
       await output.flush();
       await output.close();
       outputClosed = true;
+      await input.close();
+      inputClosed = true;
 
       if (await backup.exists()) await backup.delete();
       if (await sealedFile.exists()) await sealedFile.rename(backup.path);
@@ -774,7 +777,7 @@ class StrasseVault {
       if (await temporary.exists()) await temporary.delete();
       rethrow;
     } finally {
-      await input.close();
+      if (!inputClosed) await input.close();
       rootKey.fillRange(0, rootKey.length, 0);
     }
   }
